@@ -292,7 +292,7 @@ Meteocat integration has its own weather card.
 
 To install the card, please follow the instructions from its own repository, [🎫 Meteocat Card](https://github.com/figorr/meteocat-card).
 
-![Meteocat Card](images/daily_forecast_no_alerts.png)
+![Meteocat Card with alerts](images/daily_forecast_3_alerts.png)
 
 # Documentation
 
