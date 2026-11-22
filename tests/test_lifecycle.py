@@ -89,6 +89,7 @@ def make_cache() -> SimpleNamespace:
     return SimpleNamespace(
         async_load=AsyncMock(),
         async_keys=AsyncMock(return_value=[]),
+        async_delete=AsyncMock(),
         async_remove=AsyncMock(),
     )
 
@@ -189,3 +190,36 @@ async def test_remove_entry_cancels_reminder_and_cleans_cache(hass, monkeypatch)
     cancel.assert_called_once_with(hass, entry)
     cache.async_load.assert_awaited_once()
     cache.async_remove.assert_awaited_once()
+
+
+async def test_remove_entry_deletes_orphan_station_assets(hass, monkeypatch) -> None:
+    """Removing an entry cleans station files not used by remaining entries."""
+    cache = make_cache()
+    cache.async_keys = AsyncMock(
+        return_value=[
+            "assets/stations.json",
+            "assets/stations_08019.json",
+            "assets/stations_080734.json",
+            "assets/stations_082956.json",
+        ]
+    )
+    monkeypatch.setattr(integration, "get_cache", Mock(return_value=cache))
+    monkeypatch.setattr(
+        integration, "async_delete_unused_quotes_file", AsyncMock()
+    )
+
+    entry = make_entry(entry_id="removed-entry")
+    remaining = MockConfigEntry(
+        domain=DOMAIN,
+        data={**ENTRY_DATA, TOWN_ID: "082956"},
+        entry_id="remaining-entry",
+    )
+    entry.add_to_hass(hass)
+    remaining.add_to_hass(hass)
+
+    await integration.async_remove_entry(hass, entry)
+
+    deleted = {str(call.args[0]) for call in cache.async_delete.await_args_list}
+    assert ".storage/meteocat/assets/stations_080734.json" in deleted
+    assert ".storage/meteocat/assets/stations_082956.json" not in deleted
+    assert ".storage/meteocat/assets/stations.json" not in deleted

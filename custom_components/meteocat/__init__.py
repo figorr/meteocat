@@ -477,6 +477,19 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         for e in hass.config_entries.async_entries(DOMAIN)
         if e.entry_id != entry.entry_id
     ]
+    remaining_town_ids = {
+        str(e.data.get("town_id")).lower()
+        for e in remaining_entries
+        if e.data.get("town_id")
+    }
+    for key in await cache.async_keys():
+        if not key.startswith("assets/stations_") or not key.endswith(".json"):
+            continue
+        town_id = key[len("assets/stations_") : -len(".json")]
+        if town_id and town_id.lower() not in remaining_town_ids:
+            _LOGGER.debug("Eliminando estaciones huérfanas: %s", key)
+            await cache.async_delete(key)
+
     if not remaining_entries:
         for cache_file in [*common_files, files_folder / "quotes.json"]:
             await cache_file.async_delete()
