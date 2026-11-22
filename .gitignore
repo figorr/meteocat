@@ -52,37 +52,6 @@ sync_labels.py
 # TEST VARIABLES .ENV
 test_dotenv.py
 
-# TESTS
-tests/coordinator_error_test.py
-tests/sensor_error_test.py
-tests/test_data.py
-tests/uvi_test.py
-tests/uvi_file_test.py
-tests/files/station_D3_data.json
-tests/files/station_D3_data_mapped.json
-tests/test_weather_entity.py
-tests/moon_test.py
-tests/moon_lunation_test.py
-tests/moon_coordinator_phase_test.py
-tests/lunar_data.json
-tests/lunar_coordinator_phase_data.json
-tests/sun_test.py
-custom_components/meteocat/test_cache.py
-custom_components/meteocat/read_cache.py
-custom_components/meteocat/read_cache_all.py
-custom_components/meteocat/test_call_api.py
-custom_components/meteocat/precipitation_test.py
-custom_components/meteocat/test_weather_entity.py
-custom_components/meteocat/test_condition.py
-custom_components/meteocat/test_condition_hour.py
-custom_components/meteocat/test_hourly_forecast.py
-custom_components/meteocat/test_read_json_date.py
-custom_components/meteocat/test_alerts.py
-custom_components/meteocat/test_alerts_new.py
-custom_components/meteocat/test_alerts_coordinator.py
-custom_components/meteocat/test_alerts_coordinator_meteor.py
-custom_components/meteocat/test_valid.py
-
 # VERSIONS
 current_version.txt
 next_version.txt
@@ -90,21 +59,8 @@ next_version.txt
 # GITLAB JOBS
 .gitlab-ci.yml
 
-# ASSETS
-meteocat/assets/
-custom_components/meteocat/assets/
-
-# FILES
-meteocat/files/
-custom_components/meteocat/files/
-
 # BADGES
 badges/
 
 # TEMPORAL COMMIT MESSAGES
 commit-msg.txt
-
-# SUN AND MOON LOCAL FILES
-custom_components/meteocat/location.py
-custom_components/meteocat/moon.py
-custom_components/meteocat/sun.py
