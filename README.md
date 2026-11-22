@@ -150,7 +150,7 @@ On the first screen, enter:
 
 The issue date and reminder setting are stored per config entry. Use the API key fingerprint sensor to identify entries that share the same API key. See [API key date and expiry reminders](#api-key-date-and-expiry-reminders) below.
 
-After submitting your API Key you will either be prompted to pick a town from the list as shown below.
+After submitting your API Key you will be prompted to pick a town. The town picker is searchable: type part of the municipality name or its code to filter the list. The `+` button only lets you enter a search value; values that do not match a real municipality are rejected.
 
 ![Meteocat custom component town picker dialog](images/pick_town.png)
 
