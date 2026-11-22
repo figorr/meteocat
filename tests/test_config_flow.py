@@ -253,3 +253,46 @@ async def test_fetch_and_save_quotes_does_not_store_client(
     data = await get_quotes_file(hass, "key-a").async_read_json()
     assert "client" not in data
     assert data["plans"][0]["nom"] == "XEMA"
+
+
+async def test_select_municipi_accepts_code(hass) -> None:
+    """The municipality code from the selector is accepted."""
+    flow = make_flow(hass)
+    flow.municipis = [{"codi": "08019", "nom": "Barcelona"}]
+    flow.fetch_symbols_and_variables = AsyncMock()
+    flow.async_step_select_station = AsyncMock(return_value="station-step")
+
+    result = await flow.async_step_select_municipi({"municipi": "08019"})
+
+    assert result == "station-step"
+    assert flow.selected_municipi == {"codi": "08019", "nom": "Barcelona"}
+    flow.fetch_symbols_and_variables.assert_awaited_once()
+
+
+async def test_select_municipi_accepts_name(hass) -> None:
+    """A typed municipality name is resolved case-insensitively."""
+    flow = make_flow(hass)
+    flow.municipis = [{"codi": "08019", "nom": "Barcelona"}]
+    flow.fetch_symbols_and_variables = AsyncMock()
+    flow.async_step_select_station = AsyncMock(return_value="station-step")
+
+    result = await flow.async_step_select_municipi({"municipi": "barcelona"})
+
+    assert result == "station-step"
+    assert flow.selected_municipi == {"codi": "08019", "nom": "Barcelona"}
+
+
+async def test_select_municipi_rejects_unknown_name(hass) -> None:
+    """An unknown custom value shows a validation error."""
+    flow = make_flow(hass)
+    flow.municipis = [{"codi": "08019", "nom": "Barcelona"}]
+    flow.fetch_symbols_and_variables = AsyncMock()
+    flow.async_step_select_station = AsyncMock(return_value="station-step")
+
+    result = await flow.async_step_select_municipi({"municipi": "NoSuchTown"})
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "select_municipi"
+    assert result["errors"] == {"municipi": "invalid_municipi"}
+    flow.fetch_symbols_and_variables.assert_not_awaited()
+    flow.async_step_select_station.assert_not_awaited()

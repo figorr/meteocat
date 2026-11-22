@@ -11,7 +11,7 @@
         }
       },
       "select_municipi": {
-        "description": "Select a municipality from the list.",
+        "description": "Search or select a municipality.",
         "title": "Municipality Selection",
         "data": {
           "municipi": "Municipality"
@@ -51,7 +51,8 @@
       "server_error": "Server error. Please try again later.",
       "connection_error": "Connection error. Please check your network.",
       "unknown_error": "An unknown error occurred.",
-      "invalid_date": "The API key issue date must be today or earlier."
+      "invalid_date": "The API key issue date must be today or earlier.",
+      "invalid_municipi": "Select a valid municipality from the list."
     },
     "abort": {
       "reauth_successful": "Reauthentication successful."

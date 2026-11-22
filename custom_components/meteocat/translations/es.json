@@ -11,7 +11,7 @@
         }
       },
       "select_municipi": {
-        "description": "Seleccione el municipio de la lista.",
+        "description": "Busque o seleccione un municipio.",
         "title": "Selección de municipio",
         "data": {
           "municipi": "Municipio"
@@ -51,7 +51,8 @@
       "server_error": "Error del servidor. Inténtelo de nuevo más tarde.",
       "connection_error": "Error de conexión. Revise su conexión de red.",
       "unknown_error": "Error desconocido.",
-      "invalid_date": "La fecha de emisión de la API Key debe ser hoy o anterior."
+      "invalid_date": "La fecha de emisión de la API Key debe ser hoy o anterior.",
+      "invalid_municipi": "Seleccione un municipio válido de la lista."
     },
     "abort": {
       "reauth_successful": "Reautenticación correcta."

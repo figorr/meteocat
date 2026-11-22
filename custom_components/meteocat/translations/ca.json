@@ -11,7 +11,7 @@
         }
       },
       "select_municipi": {
-        "description": "Seleccioneu el municipi de la llista.",
+        "description": "Cerqueu o seleccioneu un municipi.",
         "title": "Selecció de municipi",
         "data": {
           "municipi": "Municipi"
@@ -51,7 +51,8 @@
       "server_error": "Error del servidor. Torneu-ho a provar més tard.",
       "connection_error": "Error de connexió. Reviseu la vostra connexió de xarxa.",
       "unknown_error": "Error desconegut.",
-      "invalid_date": "La data d'emissió de l'API Key ha de ser avui o anterior."
+      "invalid_date": "La data d'emissió de l'API Key ha de ser avui o anterior.",
+      "invalid_municipi": "Seleccioneu un municipi vàlid de la llista."
     },
     "abort": {
       "reauth_successful": "Reautenticació correcta."
@@ -83,7 +84,7 @@
       "update_limits_only": {
         "description": "Configura els límits de l'API.",
         "title": "Límits de l'API",
-         "data": {
+        "data": {
           "limit_xema": "Límit XEMA (Xarxa d'Estacions Meteorològiques Automàtiques)",
           "limit_prediccio": "Límit Predicció",
           "limit_xdde": "Límit XDDE (Xarxa de Detecció de Descàrregues Elèctriques) (0 per desactivar)",
@@ -455,7 +456,7 @@
           "cloud_cloud": {
             "name": "Núvol-Núvol"
           },
-          "cloud_ground_neg":{
+          "cloud_ground_neg": {
             "name": "Núvol-Terra Negatiu"
           },
           "cloud_ground_pos": {

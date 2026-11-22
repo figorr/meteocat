@@ -13,6 +13,11 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 from homeassistant.util import dt as dt_util
 from meteocatpy.infostation import MeteocatInfoStation
 from meteocatpy.quotes import MeteocatQuotes
@@ -481,20 +486,46 @@ class MeteocatConfigFlow(ConfigFlow, domain=DOMAIN):
         """Segundo paso: seleccionar el municipio."""
         errors = {}
         if user_input is not None:
-            selected_codi = user_input["municipi"]
+            selected_value = str(user_input.get("municipi", "")).strip()
             self.selected_municipi = next(
-                (m for m in self.municipis if m["codi"] == selected_codi), None
+                (m for m in self.municipis if m["codi"] == selected_value), None
             )
+            if self.selected_municipi is None:
+                normalized = normalize_name(selected_value)
+                self.selected_municipi = next(
+                    (
+                        m
+                        for m in self.municipis
+                        if normalize_name(m["nom"]) == normalized
+                    ),
+                    None,
+                )
             if self.selected_municipi:
                 await self.fetch_symbols_and_variables()
+            else:
+                errors["municipi"] = "invalid_municipi"
 
-        if self.selected_municipi:
+        if self.selected_municipi and not errors:
             return await self.async_step_select_station()
 
+        options = [
+            {"value": municipality["codi"], "label": municipality["nom"]}
+            for municipality in self.municipis
+        ]
         schema = vol.Schema(
-            {vol.Required("municipi"): vol.In({m["codi"]: m["nom"] for m in self.municipis})}
+            {
+                vol.Required("municipi"): SelectSelector(
+                    SelectSelectorConfig(
+                        options=options,
+                        custom_value=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                )
+            }
         )
-        return self.async_show_form(step_id="select_municipi", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="select_municipi", data_schema=schema, errors=errors
+        )
 
     async def fetch_symbols_and_variables(self):
         """Descarga y guarda los símbolos y variables después de seleccionar el municipio."""
