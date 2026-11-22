@@ -152,7 +152,13 @@ The issue date and reminder setting are stored per config entry. Use the API key
 
 After submitting your API Key you will be prompted to pick a town. The town picker is searchable: type part of the municipality name or its code to filter the list. The `+` button only lets you enter a search value; values that do not match a real municipality are rejected.
 
+The screenshots show the initial field, the filtered list while typing, and the selected municipality code.
+
 ![Meteocat custom component town picker dialog](images/pick_town.png)
+
+![Meteocat custom component town picker filtered](images/pick_town_search.png)
+
+![Meteocat custom component town picker selected](images/pick_town_confirm.png)
 
 Once you pick the town you will be prompted to pick a station from the list. These are the nearest stations to the picked town.
 
