@@ -6,63 +6,20 @@ authors = ["figorr <jdcuartero@yahoo.es>"]
 license = "Apache-2.0"
 readme = "README.md"
 repository = "https://gitlab.com/figorr/meteocat"
-keywords = ['meteocat']
+keywords = ["meteocat"]
 packages = [
     { include = "meteocat", from = "custom_components" }
 ]
 
-
 [tool.poetry.dependencies]
 python = ">=3.12,<4.0"
-requests = "^2.32.3"
-python-dotenv = "^1.0.1"
-simplejson = "^3.19.3"
-setuptools = ">=75.5.0"
-python-semantic-release = "^9.14.0"
-twine = "^5.1.1"
-aiofiles = ">=24.1.0"
-voluptuous = "^0.15.2"
-syrupy = "^4.8.0"
-semantic-release = "^0.1.0"
+meteocatpy = "^1.0.9"
+solarmoonpy = "^1.0.9"
+gardenpy-meteocat = "^1.1.0"
 
-
-[tool.semantic_release]
-branch = "master"  # Define la rama desde la que se harán los lanzamientos
-version_source = "tag"  # Usa los tags para calcular la versión
-version_variable = "custom_components/meteocat/version.py:__version__"  # Ubicación de la variable de versión
-changelog = { file = "CHANGELOG.md" }  # Genera el changelog en el archivo especificado
-upload_to_pypi = false  # Sube automáticamente la versión a PyPI
-ci = false  # Cambiar a false si no usas CI/CD
-
+[tool.poetry.group.dev.dependencies]
+pre-commit = "^3.3.1"
 
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
-
-
-[tool.poetry.dev-dependencies]
-aresponses = "*"
-detox = "*"
-flake8 = "*"
-mypy = "*"
-pydocstyle = "*"
-pylint = "*"
-pytest-aiohttp = "*"
-pytest-cov = "*"
-python-semantic-release = "^9.14.0"
-tox = "*"
-safety = ">=1.8.7"
-black = { version = ">19.10b0", allow-prereleases = true }
-Sphinx = ">=3.5.0,<7.0.0"
-autoapi = ">=2.0.1"
-sphinx-rtd-theme = "^0.5.1"
-m2r2 = ">=0.2.7"
-tomlkit = ">=0.7.0"
-sphinx-autoapi = ">=1.7.0"
-sphinx-copybutton = ">=0.3.1"
-pipdeptree = "^2.2.1"
-
-
-[tool.poetry.group.dev.dependencies]
-pyupgrade = "^3.4.0"
-pre-commit = "^3.3.1"

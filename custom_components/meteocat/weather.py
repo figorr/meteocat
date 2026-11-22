@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from typing import Optional
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.components.weather import (
@@ -29,7 +28,6 @@ from .const import (
     TEMPERATURE_CODE,
     HUMIDITY_CODE,
     PRESSURE_CODE,
-    PRECIPITATION_CODE,
     WIND_GUST_CODE,
 )
 from .coordinator import (

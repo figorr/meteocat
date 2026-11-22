@@ -6,14 +6,13 @@ import random
 import unicodedata
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
-from typing import List, Dict, Any, Optional
+from typing import Dict, Any, Optional
 
 from aiohttp import ClientError, ClientTimeout
-from homeassistant.core import HomeAssistant, EVENT_HOMEASSISTANT_START
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.components.weather import Forecast
 
 from solarmoonpy.moon import (
     moon_phase,
@@ -973,7 +972,7 @@ class MeteocatEntityCoordinator(DataUpdateCoordinator):
         is_hourly = "hourly" in file_path.name.lower()
 
         if not await file_path.async_exists():
-            _LOGGER.warning("Archivo no existe: %s", file_path)
+            _LOGGER.debug("Archivo no existe: %s", file_path)
             return None
 
         try:

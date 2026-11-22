@@ -7,8 +7,6 @@ from typing import Any, ClassVar, Optional
 import os
 import json
 import re
-import aiofiles
-import asyncio 
 import logging
 from homeassistant.helpers.entity import (
     DeviceInfo,
@@ -21,19 +19,15 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 from homeassistant.const import (
-    DEGREE,
     PERCENTAGE,
     UnitOfPressure,
     UnitOfSpeed,
     UnitOfTemperature,
-    UnitOfPrecipitationDepth,
-    UnitOfVolumetricFlux,
     UnitOfIrradiance,
 )
 
@@ -100,7 +94,6 @@ from .const import (
     PRESSURE_CODE,
     PRECIPITATION_CODE,
     SOLAR_GLOBAL_IRRADIANCE_CODE,
-    UV_INDEX_CODE,
     MAX_TEMPERATURE_CODE,
     MIN_TEMPERATURE_CODE,
     FEELS_LIKE,
@@ -134,9 +127,6 @@ from .const import (
     ETO_DAILY,
     ETO_HOURLY,
     DEFAULT_STATION_DATA_VALIDITY_TIME,
-    DEFAULT_HOURLY_FORECAST_MIN_HOURS_SINCE_LAST_UPDATE,
-    DEFAULT_DAILY_FORECAST_MIN_HOURS_SINCE_LAST_UPDATE,
-    DEFAULT_UVI_MIN_HOURS_SINCE_LAST_UPDATE,
 )
 
 from .coordinator import (
