@@ -2359,6 +2359,18 @@ class MeteocatAlertsRegionCoordinator(DataUpdateCoordinator):
             return None, None
         return min(starts), max(ends)
 
+    def _period_is_still_active(
+        self, period: dict, date: str, current_time: datetime
+    ) -> bool:
+        """Return whether a period has not ended yet."""
+        try:
+            _, period_end = self._convert_period_to_local_datetimes(
+                period.get("nom"), date
+            )
+        except (KeyError, TypeError, ValueError):
+            return False
+        return period_end >= current_time - timedelta(seconds=1)
+
     def _alert_sort_key(self, alert: dict) -> tuple[datetime, float]:
         """Prefer the earliest alert and the newest emission within a day."""
         avisos = alert.get("avisos", []) if isinstance(alert, dict) else []
@@ -2511,61 +2523,71 @@ class MeteocatAlertsRegionCoordinator(DataUpdateCoordinator):
                         evolucion_date = datetime.fromisoformat(evolucion["dia"].replace("Z", "+00:00")).date()
                         comentario = evolucion.get("comentari", "")
 
-                        if evolucion_date >= current_date:  # Mirar desde el día actual hacia adelante
-                            if evolucion_date == current_date:
-                                # Mirar el periodo actual y el siguiente si no hay alerta
-                                periodos_a_revisar = evolucion.get("periodes", [])[current_period_index:]
-                                if len(periodos_a_revisar) == 0 or not any(periodo.get("afectacions") for periodo in periodos_a_revisar):
-                                    # Si no hay alertas en los periodos actuales o siguientes, miramos el siguiente periodo
-                                    if current_period_index + 1 < len(periods):
-                                        next_period = next((p for p in evolucion.get("periodes", []) if p.get("nom") == periods[current_period_index + 1]), None)
-                                        if next_period and next_period.get("afectacions"):
-                                            periodos_a_revisar = [next_period]
-                                        else:
-                                            periodos_a_revisar = []
+                        if evolucion_date == current_date - timedelta(days=1):
+                            # Keep the previous day's last period while it crosses midnight.
+                            periodos_a_revisar = [
+                                periodo
+                                for periodo in evolucion.get("periodes", []) or []
+                                if self._period_is_still_active(
+                                    periodo, evolucion["dia"][:10], current_time
+                                )
+                            ]
+                        elif evolucion_date == current_date:
+                            # Mirar el periodo actual y el siguiente si no hay alerta
+                            periodos_a_revisar = evolucion.get("periodes", [])[current_period_index:]
+                            if len(periodos_a_revisar) == 0 or not any(periodo.get("afectacions") for periodo in periodos_a_revisar):
+                                # Si no hay alertas en los periodos actuales o siguientes, miramos el siguiente periodo
+                                if current_period_index + 1 < len(periods):
+                                    next_period = next((p for p in evolucion.get("periodes", []) if p.get("nom") == periods[current_period_index + 1]), None)
+                                    if next_period and next_period.get("afectacions"):
+                                        periodos_a_revisar = [next_period]
                                     else:
-                                        # Si estamos en el último periodo, miramos a días futuros
                                         periodos_a_revisar = []
-                            else:
-                                periodos_a_revisar = evolucion.get("periodes", [])
+                                else:
+                                    # Si estamos en el último periodo, miramos a días futuros
+                                    periodos_a_revisar = []
+                        elif evolucion_date > current_date:
+                            periodos_a_revisar = evolucion.get("periodes", [])
+                        else:
+                            periodos_a_revisar = []
 
-                            for periodo in periodos_a_revisar:
-                                local_period = self._convert_period_to_local_time(periodo["nom"], evolucion["dia"][:10])
-                                afectaciones = periodo.get("afectacions", [])
-                                if not afectaciones:
-                                    _LOGGER.debug("No se encontraron afectaciones en el período: %s", periodo["nom"])
-                                    continue
+                        for periodo in periodos_a_revisar:
+                            local_period = self._convert_period_to_local_time(periodo["nom"], evolucion["dia"][:10])
+                            afectaciones = periodo.get("afectacions", [])
+                            if not afectaciones:
+                                _LOGGER.debug("No se encontraron afectaciones en el período: %s", periodo["nom"])
+                                continue
 
-                                for afectacion in afectaciones:
-                                    if afectacion.get("idComarca") == int(self.region_id):  # Filtrar por idComarca de la región
-                                        if not alert_found:  # Solo agregamos la primera alerta encontrada para este meteor
-                                            alert_data["detalles"]["meteor"][meteor] = {
-                                                "fecha": evolucion["dia"][:10],
-                                                "periodo": local_period,
-                                                "estado": estat,
-                                                "motivo": meteor,
-                                                "inicio": data_inici,
-                                                "fin": data_fi,
-                                                "inicio_comarca": region_start,
-                                                "fin_comarca": region_end,
-                                                "comentario": comentario,
-                                                "source": alert.get(
-                                                    ALERT_SOURCE_KEY,
-                                                    ALERT_SOURCE_API,
-                                                ),
-                                                "umbral": afectacion.get("llindar", "Desconocido"),
-                                                "peligro": afectacion.get("perill", 0),
-                                                "nivel": afectacion.get("nivell", 0),
-                                            }
-                                            alert_found = True
-                                            _LOGGER.info(
-                                                "Alerta encontrada y agregada para %s: %s",
-                                                meteor,
-                                                alert_data["detalles"]["meteor"][meteor],
-                                            )
-                                            break  # Salimos del ciclo de afectaciones ya que encontramos una alerta
-                                if alert_found:
-                                    break  # Salimos del ciclo de periodos ya que encontramos una alerta
+                            for afectacion in afectaciones:
+                                if afectacion.get("idComarca") == int(self.region_id):  # Filtrar por idComarca de la región
+                                    if not alert_found:  # Solo agregamos la primera alerta encontrada para este meteor
+                                        alert_data["detalles"]["meteor"][meteor] = {
+                                            "fecha": evolucion["dia"][:10],
+                                            "periodo": local_period,
+                                            "estado": estat,
+                                            "motivo": meteor,
+                                            "inicio": data_inici,
+                                            "fin": data_fi,
+                                            "inicio_comarca": region_start,
+                                            "fin_comarca": region_end,
+                                            "comentario": comentario,
+                                            "source": alert.get(
+                                                ALERT_SOURCE_KEY,
+                                                ALERT_SOURCE_API,
+                                            ),
+                                            "umbral": afectacion.get("llindar", "Desconocido"),
+                                            "peligro": afectacion.get("perill", 0),
+                                            "nivel": afectacion.get("nivell", 0),
+                                        }
+                                        alert_found = True
+                                        _LOGGER.info(
+                                            "Alerta encontrada y agregada para %s: %s",
+                                            meteor,
+                                            alert_data["detalles"]["meteor"][meteor],
+                                        )
+                                        break  # Salimos del ciclo de afectaciones ya que encontramos una alerta
+                            if alert_found:
+                                break  # Salimos del ciclo de periodos ya que encontramos una alerta
                         if alert_found:
                             break  # Salimos del ciclo de evoluciones si ya encontramos una alerta
 

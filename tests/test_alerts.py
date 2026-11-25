@@ -3,6 +3,8 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from freezegun import freeze_time
+
 from custom_components.meteocat.coordinator import MeteocatAlertsRegionCoordinator
 
 TIMEZONE = ZoneInfo("Europe/Madrid")
@@ -120,3 +122,68 @@ def test_period_end_stops_one_minute_before_next_boundary():
     )
     assert start == datetime(2026, 11, 22, 19, 0, tzinfo=TIMEZONE)
     assert end == datetime(2026, 11, 23, 0, 59, tzinfo=TIMEZONE)
+
+
+def make_previous_day_tail_alert_data():
+    """Build the last period of the previous day crossing midnight."""
+    periods = [
+        {
+            "nom": period,
+            "afectacions": [
+                {
+                    "idComarca": 1,
+                    "llindar": "Test threshold",
+                    "perill": 1,
+                    "nivell": 1,
+                }
+            ]
+            if period == "18-00"
+            else [],
+        }
+        for period in PERIODS
+    ]
+    return {
+        "actualitzat": {"dataUpdate": "2026-11-25T23:00:00+00:00"},
+        "dades": [
+            {
+                "estat": {"nom": "Obert"},
+                "meteor": {"nom": "Vent"},
+                "avisos": [
+                    {
+                        "dataInici": "2026-11-25T18:00:00+01:00",
+                        "dataFi": "2026-11-26T11:59:00+01:00",
+                        "evolucions": [
+                            {
+                                "dia": "2026-11-25T00:00:00+00:00",
+                                "comentari": "Previous day tail",
+                                "periodes": periods,
+                            }
+                        ],
+                        "estat": "Vigent",
+                    }
+                ],
+            }
+        ],
+    }
+
+
+@freeze_time("2026-11-26 00:12:00+01:00")
+def test_previous_day_cross_midnight_period_remains_active():
+    """The 18-00 period remains active until 00:59 local."""
+    coordinator = make_region_coordinator()
+
+    result = coordinator._process_alerts_data(make_previous_day_tail_alert_data())
+
+    assert result["activas"] == 1
+    assert result["detalles"]["meteor"]["Vent"]["fecha"] == "2026-11-25"
+
+
+@freeze_time("2026-11-26 01:00:00+01:00")
+def test_previous_day_cross_midnight_period_closes_at_one():
+    """The previous-day tail no longer contributes after 01:00 local."""
+    coordinator = make_region_coordinator()
+
+    result = coordinator._process_alerts_data(make_previous_day_tail_alert_data())
+
+    assert result["activas"] == 0
+    assert result["detalles"]["meteor"] == {}
