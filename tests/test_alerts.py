@@ -187,3 +187,39 @@ def test_previous_day_cross_midnight_period_closes_at_one():
 
     assert result["activas"] == 0
     assert result["detalles"]["meteor"] == {}
+
+
+@freeze_time("2026-11-25 18:00:00+01:00")
+def test_12_18_period_remains_active_at_1800():
+    """The 12-18 UTC period remains active until 18:59 local."""
+    now = datetime.now(TIMEZONE)
+    coordinator = make_region_coordinator()
+    data = make_alert_data(now - timedelta(hours=1), now + timedelta(hours=6))
+
+    result = coordinator._process_alerts_data(data)
+
+    assert result["detalles"]["meteor"]["Vent"]["periodo"] == "13:00 - 18:59"
+
+
+@freeze_time("2026-11-25 18:59:00+01:00")
+def test_12_18_period_remains_active_at_1859():
+    """The 12-18 UTC period is still active at 18:59 local."""
+    now = datetime.now(TIMEZONE)
+    coordinator = make_region_coordinator()
+    data = make_alert_data(now - timedelta(hours=1), now + timedelta(hours=6))
+
+    result = coordinator._process_alerts_data(data)
+
+    assert result["detalles"]["meteor"]["Vent"]["periodo"] == "13:00 - 18:59"
+
+
+@freeze_time("2026-11-25 19:00:00+01:00")
+def test_18_00_period_takes_over_at_1900():
+    """The 12-18 period is discarded and 18-00 becomes active at 19:00."""
+    now = datetime.now(TIMEZONE)
+    coordinator = make_region_coordinator()
+    data = make_alert_data(now - timedelta(hours=1), now + timedelta(hours=6))
+
+    result = coordinator._process_alerts_data(data)
+
+    assert result["detalles"]["meteor"]["Vent"]["periodo"] == "19:00 - 00:59"

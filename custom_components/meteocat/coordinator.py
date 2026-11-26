@@ -2484,12 +2484,6 @@ class MeteocatAlertsRegionCoordinator(DataUpdateCoordinator):
         # Obtener la fecha de actualización y añadirla a detalles
         data_update = data.get("actualitzat", {}).get("dataUpdate", "")
         current_time = datetime.now(TIMEZONE)
-        current_date = current_time.date()
-        current_hour = current_time.hour
-        current_period = self._get_time_period(current_hour)
-
-        periods = ["00-06", "06-12", "12-18", "18-00"]
-        current_period_index = periods.index(current_period)
 
         alert_data = {
             "estado": "Obert",
@@ -2520,36 +2514,15 @@ class MeteocatAlertsRegionCoordinator(DataUpdateCoordinator):
                     )
                     evoluciones = aviso.get("evolucions", [])
                     for evolucion in evoluciones:
-                        evolucion_date = datetime.fromisoformat(evolucion["dia"].replace("Z", "+00:00")).date()
                         comentario = evolucion.get("comentari", "")
 
-                        if evolucion_date == current_date - timedelta(days=1):
-                            # Keep the previous day's last period while it crosses midnight.
-                            periodos_a_revisar = [
-                                periodo
-                                for periodo in evolucion.get("periodes", []) or []
-                                if self._period_is_still_active(
-                                    periodo, evolucion["dia"][:10], current_time
-                                )
-                            ]
-                        elif evolucion_date == current_date:
-                            # Mirar el periodo actual y el siguiente si no hay alerta
-                            periodos_a_revisar = evolucion.get("periodes", [])[current_period_index:]
-                            if len(periodos_a_revisar) == 0 or not any(periodo.get("afectacions") for periodo in periodos_a_revisar):
-                                # Si no hay alertas en los periodos actuales o siguientes, miramos el siguiente periodo
-                                if current_period_index + 1 < len(periods):
-                                    next_period = next((p for p in evolucion.get("periodes", []) if p.get("nom") == periods[current_period_index + 1]), None)
-                                    if next_period and next_period.get("afectacions"):
-                                        periodos_a_revisar = [next_period]
-                                    else:
-                                        periodos_a_revisar = []
-                                else:
-                                    # Si estamos en el último periodo, miramos a días futuros
-                                    periodos_a_revisar = []
-                        elif evolucion_date > current_date:
-                            periodos_a_revisar = evolucion.get("periodes", [])
-                        else:
-                            periodos_a_revisar = []
+                        periodos_a_revisar = [
+                            periodo
+                            for periodo in evolucion.get("periodes", []) or []
+                            if self._period_is_still_active(
+                                periodo, evolucion["dia"][:10], current_time
+                            )
+                        ]
 
                         for periodo in periodos_a_revisar:
                             local_period = self._convert_period_to_local_time(periodo["nom"], evolucion["dia"][:10])
