@@ -1526,11 +1526,11 @@ class MeteocatHourlyForecastStatusSensor(CoordinatorEntity[MeteocatEntityCoordin
         cond3 = days_difference >= min_days + 1
 
         _LOGGER.debug(
-            "Hourly status → días: %d (≥%d)=%s | hora: %s (≥%s)=%s → %s",
+            "Hourly status → días: %d (≥%d)=%s | hora: %s (≥%s)=%s | cond3=%s → %s",
             days_difference, min_days, cond1,
             current_time.strftime("%H:%M"), min_time.strftime("%H:%M"), cond2,
-            min_days + 1, cond3,
-            "obsolete" if cond1 and cond2 else "updated"
+            cond3,
+            "obsolete" if cond3 or (cond1 and cond2) else "updated"
         )
 
         if cond3 or (cond1 and cond2):
@@ -1628,11 +1628,11 @@ class MeteocatDailyForecastStatusSensor(CoordinatorEntity[MeteocatEntityCoordina
         cond3 = days_difference >= min_days + 1
 
         _LOGGER.debug(
-            "Daily status → días: %d (≥%d)=%s | hora: %s (≥%s)=%s → %s",
+            "Daily status → días: %d (≥%d)=%s | hora: %s (≥%s)=%s | cond3=%s → %s",
             days_difference, min_days, cond1,
             current_time.strftime("%H:%M"), min_time.strftime("%H:%M"), cond2,
-            min_days + 1, cond3,
-            "obsolete" if cond1 and cond2 else "updated"
+            cond3,
+            "obsolete" if cond3 or (cond1 and cond2) else "updated"
         )
 
         if cond3 or (cond1 and cond2):
@@ -1740,11 +1740,10 @@ class MeteocatUviStatusSensor(CoordinatorEntity[MeteocatUviCoordinator], SensorE
         cond3 = days_difference >= min_days + 1
 
         _LOGGER.debug(
-            "UVI Status → días: %d (≥%d)=%s | hora: %s (≥%s)=%s → %s",
+            "UVI status → días: %d (≥%d)=%s | hora: %s (≥%s)=%s | cond3=%s | cuota=%d (%s) → %s",
             days_difference, min_days, cond1,
             current_time.strftime("%H:%M"), min_time.strftime("%H:%M"), cond2,
-            min_days + 1, cond3,
-            self._limit_prediccio, quota_level,
+            cond3, self._limit_prediccio, quota_level,
             "obsolete" if cond3 or (cond1 and cond2) else "updated"
         )
 
