@@ -1792,6 +1792,7 @@ async def _async_fetch_public_alerts(
         alerts: list[dict] = []
         failed = False
         any_success = False
+        any_200 = False
         http_statuses: list[int | None] = []
         last_http_status: int | None = None
         last_200: str | None = None
@@ -1799,9 +1800,7 @@ async def _async_fetch_public_alerts(
         current_day = datetime.now(TIMEZONE)
         now_iso = datetime.now(TIMEZONE).isoformat()
 
-        # Include yesterday: its 18-00 period can still be active until 00:59
-        # local, and the current day's file may not be published yet at midnight.
-        for offset in range(-1, PUBLIC_SMP_DAYS):
+        for offset in range(PUBLIC_SMP_DAYS):
             day = current_day + timedelta(days=offset)
             url = PUBLIC_SMP_BASE_URL.format(date=day.strftime("%Y%m%d"))
             response_status: int | None = None
@@ -1823,6 +1822,7 @@ async def _async_fetch_public_alerts(
                         raise TypeError("Public SMP payload is not a list")
                     alerts.extend(payload)
                     any_success = True
+                    any_200 = True
                     last_200 = now_iso
             except (TimeoutError, ClientError, TypeError, ValueError) as err:
                 failed = True
@@ -1851,6 +1851,29 @@ async def _async_fetch_public_alerts(
             return None
         if not any_success:
             return None
+        if (
+            not any_200
+            and cache["data"] is not None
+            and current_day.hour < 2
+        ):
+            # At local midnight the current day's file may not be published
+            # yet. Keep the previous payload, whose 18-00 period can still be
+            # active until 00:59 (winter) or 01:59 (summer).
+            _LOGGER.debug(
+                "Keeping cached public SMP feed during the local midnight window"
+            )
+            status.update(
+                {
+                    "status": "ok",
+                    "last_result": "cached",
+                    "last_error": None,
+                    "last_http_status": last_http_status,
+                    "http_statuses": http_statuses,
+                    "consecutive_failures": 0,
+                    "alerts": len(cache["data"].get("dades", [])),
+                }
+            )
+            return cache["data"]
 
         status.update(
             {
