@@ -17,8 +17,8 @@
     "gardenpy_meteocat"
   ],
   "requirements": [
-    "meteocatpy==1.0.9",
-    "solarmoonpy==1.0.9",
+    "meteocatpy==1.0.10",
+    "solarmoonpy==1.1.0",
     "gardenpy-meteocat==1.1.0"
   ],
   "version": "4.5.0"
