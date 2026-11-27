@@ -1,13 +1,16 @@
 """Tests for local/UTC datetime handling in the Meteocat integration."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import custom_components.meteocat.coordinator as coordinator_module
 from custom_components.meteocat.coordinator import (
     MeteocatConditionCoordinator,
     MeteocatUviFileCoordinator,
 )
-from custom_components.meteocat.helpers import parse_api_datetime
+from custom_components.meteocat.helpers import (
+    get_moon_rise_set_local,
+    parse_api_datetime,
+)
 
 TIMEZONE = coordinator_module.TIMEZONE
 
@@ -160,3 +163,13 @@ def test_uvi_uses_local_date_and_hour():
     )
 
     assert result == {"hour": 0, "uvi": 1, "uvi_clouds": 0}
+
+
+def test_moon_events_are_grouped_by_local_date():
+    """A moonrise just after local midnight belongs to the new local day."""
+    local_date = date(2026, 1, 10)
+
+    rise, _ = get_moon_rise_set_local(41.3851, 2.1734, local_date, TIMEZONE)
+
+    assert rise is not None
+    assert rise.astimezone(TIMEZONE).date() == local_date

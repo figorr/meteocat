@@ -35,7 +35,6 @@ from solarmoonpy.moon import (
     moon_day,
     moon_distance,
     moon_phase,
-    moon_rise_set,
 )
 
 from .const import (
@@ -68,6 +67,7 @@ from .const import (
 from .helpers import (
     async_delete_unused_quotes_file,
     async_migrate_legacy_quotes,
+    get_moon_rise_set_local,
     get_quotes_file,
     get_quotes_lock,
     get_storage_dir,
@@ -375,7 +375,9 @@ class MeteocatConfigFlow(ConfigFlow, domain=DOMAIN):
 
                 # Moonrise y moonset aproximados (UTC)
                 try:
-                    rise_utc, set_utc = moon_rise_set(self.latitude, self.longitude, today)
+                    rise_utc, set_utc = get_moon_rise_set_local(
+                        self.latitude, self.longitude, today, TIMEZONE
+                    )
                     rise_local = rise_utc.astimezone(TIMEZONE).isoformat() if rise_utc else None
                     set_local = set_utc.astimezone(TIMEZONE).isoformat() if set_utc else None
                 except Exception as ex:

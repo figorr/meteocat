@@ -17,7 +17,6 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from solarmoonpy.moon import (
     moon_phase,
     moon_day,
-    moon_rise_set,
     illuminated_percentage,
     moon_distance,
     moon_angular_diameter,
@@ -47,6 +46,7 @@ from .reminder import async_cancel_api_key_reminder
 from .helpers import (
     CacheFile,
     async_migrate_legacy_quotes,
+    get_moon_rise_set_local,
     get_quotes_file,
     get_quotes_lock,
     get_storage_dir,
@@ -128,6 +128,7 @@ def _parse_required_datetime(value: str) -> datetime:
     if parsed is None:
         raise ValueError(f"Invalid Meteocat datetime: {value}")
     return parsed
+
 
 async def save_json_to_file(data: dict, output_file: CacheFile) -> None:
     """Guarda datos JSON en la caché de forma asíncrona."""
@@ -3955,9 +3956,9 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
                 # Si faltan moonrise o moonset, calcular de fallback
                 if moonrise_final is None or moonset_final is None:
                     _LOGGER.debug("🌙 Falta algún evento lunar, calculando de fallback.")
-                    moonrise_today, moonset_today = moon_rise_set(self.latitude, self.longitude, today)
-                    moonrise_tomorrow, moonset_tomorrow = moon_rise_set(self.latitude, self.longitude, next_day)
-                    moonrise_next_tomorrow, moonset_next_tomorrow = moon_rise_set(self.latitude, self.longitude, next_next_day)
+                    moonrise_today, moonset_today = get_moon_rise_set_local(self.latitude, self.longitude, today, tz)
+                    moonrise_tomorrow, moonset_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_day, tz)
+                    moonrise_next_tomorrow, moonset_next_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_next_day, tz)
 
                     # Convertir a zona local
                     events = {
@@ -3987,9 +3988,9 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
 
             else:
                 # Calcular eventos lunares
-                moonrise_today, moonset_today = moon_rise_set(self.latitude, self.longitude, today)
-                moonrise_tomorrow, moonset_tomorrow = moon_rise_set(self.latitude, self.longitude, next_day)
-                moonrise_next_tomorrow, moonset_next_tomorrow = moon_rise_set(self.latitude, self.longitude, next_next_day)
+                moonrise_today, moonset_today = get_moon_rise_set_local(self.latitude, self.longitude, today, tz)
+                moonrise_tomorrow, moonset_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_day, tz)
+                moonrise_next_tomorrow, moonset_next_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_next_day, tz)
 
                 # Convertir a zona local
                 events = {
