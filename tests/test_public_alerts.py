@@ -5,6 +5,8 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
+from freezegun import freeze_time
+
 import custom_components.meteocat.coordinator as coordinator_module
 from custom_components.meteocat.coordinator import MeteocatAlertsRegionCoordinator
 
@@ -332,7 +334,7 @@ def test_force_bypasses_public_feed_cache(monkeypatch):
 
     assert first is cached
     assert forced is not first
-    assert session.calls == 6
+    assert session.calls == 8
 
     status = coordinator_module.get_public_feed_status(hass)
     assert status["status"] == "ok"
@@ -410,6 +412,53 @@ def test_all_404_is_healthy_and_reports_no_alerts(monkeypatch):
     assert status["alerts"] == 0
 
 
+@freeze_time("2026-11-28 00:30:00+01:00")
+def test_public_feed_includes_yesterday_tail(monkeypatch):
+    """The previous day's feed is read while the new day's file is unavailable."""
+
+    class FakeResponse:
+        def __init__(self, status, payload=None):
+            self.status = status
+            self._payload = payload or []
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        def raise_for_status(self):
+            return None
+
+        async def json(self, content_type=None):
+            return self._payload
+
+    class FakeSession:
+        def __init__(self):
+            self.urls = []
+
+        def get(self, url, *args, **kwargs):
+            self.urls.append(url)
+            if "20261127" in url:
+                return FakeResponse(200, [{"meteor": {"nom": "Vent"}}])
+            return FakeResponse(404)
+
+    session = FakeSession()
+    hass = SimpleNamespace(data={})
+    monkeypatch.setattr(
+        coordinator_module,
+        "async_get_clientsession",
+        lambda hass: session,
+    )
+
+    result = asyncio.run(coordinator_module._async_fetch_public_alerts(hass))
+
+    assert result is not None
+    assert result["dades"] == [{"meteor": {"nom": "Vent"}}]
+    assert any("20261127" in url for url in session.urls)
+    assert any("20261128" in url for url in session.urls)
+
+
 def test_public_feed_failure_marks_status_degraded(monkeypatch):
     """Technical failures degrade the feed status without turning 404 into an error."""
 
@@ -432,4 +481,4 @@ def test_public_feed_failure_marks_status_degraded(monkeypatch):
     assert status["last_result"] == "error"
     assert status["consecutive_failures"] == 1
     assert "feed unavailable" in status["last_error"]
-    assert status["http_statuses"] == [None, None, None]
+    assert status["http_statuses"] == [None, None, None, None]

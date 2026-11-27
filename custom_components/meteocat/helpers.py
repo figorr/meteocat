@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -23,6 +23,7 @@ __all__ = [
     "get_storage_dir",
     "get_sun_times",
     "is_night",
+    "parse_api_datetime",
 ]
 
 _LOGGER = logging.getLogger(__name__)
@@ -115,6 +116,34 @@ async def async_delete_unused_quotes_file(
             return
 
     await get_quotes_file(hass, api_key).async_delete()
+
+
+def parse_api_datetime(
+    value: str | datetime | None,
+    default_tz: tzinfo = UTC,
+) -> datetime | None:
+    """Parse an API/store datetime, assuming a timezone only when it is naive.
+
+    Meteocat returns timestamps with a ``Z`` suffix, but some cached or legacy
+    values are naive. Offsets already present in the value are preserved.
+    """
+    if value is None:
+        return None
+
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        normalized = f"{value[:-1]}+00:00" if value.endswith("Z") else value
+        try:
+            parsed = datetime.fromisoformat(normalized)
+        except ValueError:
+            return None
+    else:
+        return None
+
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=default_tz)
+    return parsed
 
 
 # Cálculo de amanecer y atardecer para definir cuando es de noche

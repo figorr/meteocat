@@ -50,6 +50,7 @@ from .helpers import (
     get_quotes_file,
     get_quotes_lock,
     get_storage_dir,
+    parse_api_datetime,
 )
 from .const import (
     DOMAIN,
@@ -119,6 +120,14 @@ DEFAULT_MOON_FILE_UPDATE_INTERVAL = timedelta(seconds=30)
 
 # Definir la zona horaria local
 TIMEZONE = ZoneInfo("Europe/Madrid")
+
+
+def _parse_required_datetime(value: str) -> datetime:
+    """Parse a required Meteocat datetime, preserving its UTC offset."""
+    parsed = parse_api_datetime(value)
+    if parsed is None:
+        raise ValueError(f"Invalid Meteocat datetime: {value}")
+    return parsed
 
 async def save_json_to_file(data: dict, output_file: CacheFile) -> None:
     """Guarda datos JSON en la caché de forma asíncrona."""
@@ -889,10 +898,18 @@ class MeteocatUviFileCoordinator(BaseFileCoordinator):
 
         return self._get_uv_for_current_hour(raw_data)
 
-    def _get_uv_for_current_hour(self, raw_data):
-        """Get UV data for the current hour."""
-        # Fecha y hora actual
-        current_datetime = datetime.now()
+    def _get_uv_for_current_hour(
+        self, raw_data, current_datetime: datetime | None = None
+    ):
+        """Get UV data for the current local hour.
+
+        Meteocat's UVI forecast uses local civil hours: the documentation places
+        the solar midday emphasis at 13:00 in winter and 14:00 in summer.
+        """
+        current_datetime = current_datetime or datetime.now(TIMEZONE)
+        if current_datetime.tzinfo is None:
+            current_datetime = current_datetime.replace(tzinfo=TIMEZONE)
+        current_datetime = current_datetime.astimezone(TIMEZONE)
         current_date = current_datetime.strftime("%Y-%m-%d")
         current_hour = current_datetime.hour
 
@@ -1291,7 +1308,7 @@ class HourlyForecastCoordinator(DataUpdateCoordinator):
             now = datetime.now(TIMEZONE)
             for dia in data["dies"]:
                 for forecast in dia.get("variables", {}).get("estatCel", {}).get("valors", []):
-                    forecast_time = datetime.fromisoformat(forecast["data"].rstrip("Z")).replace(tzinfo=timezone.utc)
+                    forecast_time = _parse_required_datetime(forecast["data"])
                     # Convertir la hora de la predicción a la hora local
                     forecast_time_local = self._convert_to_local_time(forecast_time)
                     if forecast_time_local >= now:
@@ -1324,7 +1341,7 @@ class HourlyForecastCoordinator(DataUpdateCoordinator):
         condition_code = next(
             (item["valor"] for item in variables.get("estatCel", {}).get("valors", []) if
             self._convert_to_local_time(
-                datetime.fromisoformat(item["data"].rstrip("Z")).replace(tzinfo=timezone.utc)
+                _parse_required_datetime(item["data"])
             ) == forecast_time_local),
             -1,
         )
@@ -1357,7 +1374,7 @@ class HourlyForecastCoordinator(DataUpdateCoordinator):
         now = datetime.now(TIMEZONE)
         for dia in self.data["dies"]:
             for forecast in dia.get("variables", {}).get("estatCel", {}).get("valors", []):
-                forecast_time = datetime.fromisoformat(forecast["data"].rstrip("Z")).replace(tzinfo=timezone.utc)
+                forecast_time = _parse_required_datetime(forecast["data"])
                 # Convertir la hora de la predicción a la hora local
                 forecast_time_local = self._convert_to_local_time(forecast_time)
                 if forecast_time_local >= now:
@@ -1380,7 +1397,7 @@ class HourlyForecastCoordinator(DataUpdateCoordinator):
         for valor in valores:
             try:
                 # Convertir tiempo del JSON a hora local
-                data_hora = datetime.fromisoformat(valor["data"].rstrip("Z")).replace(tzinfo=timezone.utc)
+                data_hora = _parse_required_datetime(valor["data"])
                 data_hora_local = self._convert_to_local_time(data_hora)
 
                 # Comparar con tiempo objetivo en hora local
@@ -1578,37 +1595,48 @@ class MeteocatConditionCoordinator(DataUpdateCoordinator):
         """Convierte una hora UTC a la hora local en la zona horaria de Madrid, considerando el horario de verano."""
         return forecast_time.astimezone(TIMEZONE)
 
-    def _get_condition_for_current_hour(self, raw_data):
-        """Get condition data for the current hour."""
-        current_datetime = datetime.now(TIMEZONE)
+    def _get_condition_for_current_hour(
+        self, raw_data, current_datetime: datetime | None = None
+    ):
+        """Get condition data for the current local hour."""
+        current_datetime = current_datetime or datetime.now(TIMEZONE)
+        if current_datetime.tzinfo is None:
+            current_datetime = current_datetime.replace(tzinfo=TIMEZONE)
+        current_datetime = current_datetime.astimezone(TIMEZONE)
         current_date = current_datetime.strftime("%Y-%m-%d")
         current_hour = current_datetime.hour
+        current_hour_start = current_datetime.replace(
+            minute=0, second=0, microsecond=0
+        )
 
         for day in raw_data.get("dies", []):
-            if day["data"].startswith(current_date):
-                for value in day["variables"]["estatCel"]["valors"]:
-                    data_hour = datetime.fromisoformat(value["data"]).replace(tzinfo=ZoneInfo("UTC"))
-                    local_hour = self._convert_to_local_time(data_hour)
-                    if local_hour.hour == current_hour:
-                        codi_estatcel = value["valor"]
-                        condition = get_condition_from_statcel(
-                            codi_estatcel,
-                            current_datetime,
-                            location=self.location,
-                            is_hourly=True,
-                        )
-                        condition.update({
-                            "hour": current_hour,
-                            "date": current_date,
-                        })
-                        _LOGGER.debug(
-                            "Hora actual: %s, Código estatCel: %s, Condición procesada: %s",
-                            current_datetime,
-                            codi_estatcel,
-                            condition,
-                        )
-                        return condition
-                break
+            variables = day.get("variables", {})
+            for value in variables.get("estatCel", {}).get("valors", []):
+                local_hour = parse_api_datetime(value.get("data"))
+                if local_hour is None:
+                    continue
+                local_hour = local_hour.astimezone(TIMEZONE)
+                if local_hour.astimezone(UTC) != current_hour_start.astimezone(UTC):
+                    continue
+
+                codi_estatcel = value.get("valor")
+                condition = get_condition_from_statcel(
+                    codi_estatcel,
+                    current_datetime,
+                    location=self.location,
+                    is_hourly=True,
+                )
+                condition.update({
+                    "hour": current_hour,
+                    "date": current_date,
+                })
+                _LOGGER.debug(
+                    "Hora actual: %s, Código estatCel: %s, Condición procesada: %s",
+                    current_datetime,
+                    codi_estatcel,
+                    condition,
+                )
+                return condition
 
         _LOGGER.warning(
             "No se encontraron datos del Estado del Cielo para hoy (%s) y la hora actual (%s).",
@@ -1656,7 +1684,7 @@ class MeteocatTempForecastCoordinator(DataUpdateCoordinator):
         today = datetime.now(TIMEZONE).date()
         return any(
             self._convert_to_local_time(
-                datetime.fromisoformat(dia["data"].rstrip("Z")).replace(tzinfo=timezone.utc)
+                _parse_required_datetime(dia["data"])
             ).date() >= today
             for dia in data["dies"]
         )
@@ -1672,7 +1700,7 @@ class MeteocatTempForecastCoordinator(DataUpdateCoordinator):
             data["dies"] = [
                 dia for dia in data["dies"]
                 if self._convert_to_local_time(
-                    datetime.fromisoformat(dia["data"].rstrip("Z")).replace(tzinfo=timezone.utc)
+                    _parse_required_datetime(dia["data"])
                 ).date() >= today
             ]
 
@@ -1689,7 +1717,7 @@ class MeteocatTempForecastCoordinator(DataUpdateCoordinator):
 
         today = datetime.now(TIMEZONE).date()
         for dia in data["dies"]:
-            forecast_date_utc = datetime.fromisoformat(dia["data"].rstrip("Z")).replace(tzinfo=timezone.utc)
+            forecast_date_utc = _parse_required_datetime(dia["data"])
             forecast_date_local = self._convert_to_local_time(forecast_date_utc)
             if forecast_date_local.date() == today:
                 return dia
@@ -1698,7 +1726,7 @@ class MeteocatTempForecastCoordinator(DataUpdateCoordinator):
     def parse_temp_forecast(self, dia: dict) -> dict:
         """Convierte la temperatura de un día de predicción en un diccionario con los datos necesarios."""
         variables = dia.get("variables", {})
-        forecast_date_utc = datetime.fromisoformat(dia["data"].rstrip("Z")).replace(tzinfo=timezone.utc)
+        forecast_date_utc = _parse_required_datetime(dia["data"])
 
         temp_forecast_data = {
             "date": self._convert_to_local_time(forecast_date_utc).date(),
@@ -1710,15 +1738,7 @@ class MeteocatTempForecastCoordinator(DataUpdateCoordinator):
 
 def _parse_public_smp_timestamp(value: str | None) -> datetime | None:
     """Parse an ISO timestamp from the public SMP feed."""
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value)
-    except (TypeError, ValueError):
-        return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
-    return parsed
+    return parse_api_datetime(value)
 
 
 def _default_public_feed_status() -> dict:
@@ -1778,7 +1798,9 @@ async def _async_fetch_public_alerts(
         current_day = datetime.now(TIMEZONE)
         now_iso = datetime.now(TIMEZONE).isoformat()
 
-        for offset in range(PUBLIC_SMP_DAYS):
+        # Include yesterday: its 18-00 period can still be active until 00:59
+        # local, and the current day's file may not be published yet at midnight.
+        for offset in range(-1, PUBLIC_SMP_DAYS):
             day = current_day + timedelta(days=offset)
             url = PUBLIC_SMP_BASE_URL.format(date=day.strftime("%Y%m%d"))
             response_status: int | None = None
@@ -2252,15 +2274,12 @@ class MeteocatAlertsRegionCoordinator(DataUpdateCoordinator):
         self._file_path = files_folder / f"alerts_{self.region_id}.json"
         self._public_file_path = files_folder / "alerts_public.json"
 
-    def _convert_to_local_time(self, time_str: str) -> datetime:
+    def _convert_to_local_time(self, time_str: str) -> datetime | None:
         """Convierte una cadena de tiempo UTC a la zona horaria de Madrid."""
-        if not time_str:
+        parsed = parse_api_datetime(time_str)
+        if parsed is None:
             return None
-        # Convertir el tiempo de ISO a datetime con zona horaria UTC
-        utc_time = datetime.fromisoformat(time_str.replace("Z", "+00:00"))
-        # Convertir la hora UTC a la hora local
-        local_time = utc_time.astimezone(TIMEZONE)
-        return local_time
+        return parsed.astimezone(TIMEZONE)
     
     def _count_active_alerts(self, data: dict) -> int:
         """Cuenta las alertas activas procesando todas las alertas, sin detenerse en la primera coincidencia."""

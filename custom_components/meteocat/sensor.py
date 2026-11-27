@@ -153,7 +153,7 @@ from .coordinator import (
     MeteocatMoonFileCoordinator,
 )
 
-from .helpers import get_quotes_id
+from .helpers import get_quotes_id, parse_api_datetime
 from .util import api_key_expiry_date, parse_issue_date
 
 from gardenpy_meteocat import Evapotranspiration
@@ -895,13 +895,14 @@ def convert_to_local_time(utc_time: str, local_tz: str = "Europe/Madrid") -> dat
         datetime | None: Objeto datetime convertido a la zona horaria local, o None si hay un error.
     """
     try:
-        # Convertir la cadena UTC a un objeto datetime
-        utc_dt = datetime.fromisoformat(utc_time.replace("Z", "+00:00"))
-        
+        # Convertir la cadena de tiempo respetando su offset. Si es naive,
+        # se interpreta como UTC, que es el formato de la API de Meteocat.
+        utc_dt = parse_api_datetime(utc_time)
+        if utc_dt is None:
+            return None
+
         # Convertir a la zona horaria local usando ZoneInfo
-        local_dt = utc_dt.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo(local_tz))
-        
-        return local_dt
+        return utc_dt.astimezone(ZoneInfo(local_tz))
     except ValueError:
         return None
 
@@ -1817,8 +1818,7 @@ class MeteocatStationDataStatusSensor(CoordinatorEntity[MeteocatSensorFileCoordi
                 return None
 
             # Ejemplo: "2026-01-31T18:44:08.999784+01:00"
-            dt_local = datetime.fromisoformat(data_update)
-            return dt_local
+            return parse_api_datetime(data_update, default_tz=TIMEZONE)
         except Exception as err:
             _LOGGER.debug("Error parseando dataUpdate: %s", err)
             return None
@@ -1977,10 +1977,10 @@ class MeteocatAlertStatusSensor(CoordinatorEntity[MeteocatAlertsCoordinator], Se
         """Obtiene la fecha de actualización directamente desde el coordinador."""
         data_update = self.coordinator.data.get("actualizado")
         if data_update:
-            try:
-                return datetime.fromisoformat(data_update.rstrip("Z"))
-            except ValueError:
+            parsed = parse_api_datetime(data_update, default_tz=TIMEZONE)
+            if parsed is None:
                 _LOGGER.error("Formato de fecha de actualización inválido: %s", data_update)
+            return parsed
         return None
     
     def _get_validity_duration(self):
@@ -2371,10 +2371,10 @@ class MeteocatQuotaStatusSensor(CoordinatorEntity[MeteocatQuotesCoordinator], Se
         """Obtiene la fecha de actualización directamente desde el coordinador."""
         data_update = self.coordinator.data.get("actualizado")
         if data_update:
-            try:
-                return datetime.fromisoformat(data_update.rstrip("Z"))
-            except ValueError:
+            parsed = parse_api_datetime(data_update, default_tz=TIMEZONE)
+            if parsed is None:
                 _LOGGER.error("Formato de fecha de actualización inválido: %s", data_update)
+            return parsed
         return None
 
     @property
@@ -2517,11 +2517,11 @@ class MeteocatLightningStatusSensor(CoordinatorEntity[MeteocatLightningCoordinat
         """Obtiene la fecha de actualización directamente desde el coordinador y la convierte a UTC."""
         data_update = self.coordinator.data.get("actualizado")
         if data_update:
-            try:
-                local_time = datetime.fromisoformat(data_update)
-                return local_time.astimezone(ZoneInfo("UTC"))
-            except ValueError:
+            parsed = parse_api_datetime(data_update, default_tz=TIMEZONE)
+            if parsed is None:
                 _LOGGER.error("Formato de fecha de actualización inválido: %s", data_update)
+                return None
+            return parsed.astimezone(ZoneInfo("UTC"))
         return None
     
     def _determine_status(self, now, data_update, current_time, validity_start_time, validity_duration):
@@ -2812,11 +2812,11 @@ class MeteocatSunStatusSensor(CoordinatorEntity[MeteocatSunCoordinator], SensorE
         """Obtain the update date from the coordinator and convert to UTC."""
         data_update = self.coordinator.data.get("actualitzat", {}).get("dataUpdate")
         if data_update:
-            try:
-                local_time = datetime.fromisoformat(data_update)
-                return local_time.astimezone(ZoneInfo("UTC"))
-            except ValueError:
+            parsed = parse_api_datetime(data_update, default_tz=TIMEZONE)
+            if parsed is None:
                 _LOGGER.error("Formato de fecha de actualización inválido: %s", data_update)
+                return None
+            return parsed.astimezone(ZoneInfo("UTC"))
         return None
 
     @property
@@ -2953,11 +2953,11 @@ class MeteocatMoonStatusSensor(CoordinatorEntity[MeteocatMoonCoordinator], Senso
         """Obtain the update date from the coordinator and convert to UTC."""
         data_update = self.coordinator.data.get("actualizado")
         if data_update:
-            try:
-                local_time = datetime.fromisoformat(data_update)
-                return local_time.astimezone(ZoneInfo("UTC"))
-            except ValueError:
+            parsed = parse_api_datetime(data_update, default_tz=TIMEZONE)
+            if parsed is None:
                 _LOGGER.error("Formato de fecha de actualización inválido: %s", data_update)
+                return None
+            return parsed.astimezone(ZoneInfo("UTC"))
         return None
 
     @property

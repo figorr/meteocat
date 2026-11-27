@@ -1,0 +1,162 @@
+"""Tests for local/UTC datetime handling in the Meteocat integration."""
+
+from datetime import UTC, datetime, timedelta
+
+import custom_components.meteocat.coordinator as coordinator_module
+from custom_components.meteocat.coordinator import (
+    MeteocatConditionCoordinator,
+    MeteocatUviFileCoordinator,
+)
+from custom_components.meteocat.helpers import parse_api_datetime
+
+TIMEZONE = coordinator_module.TIMEZONE
+
+
+def make_condition_coordinator():
+    """Create a condition coordinator without Home Assistant setup."""
+    coordinator = object.__new__(MeteocatConditionCoordinator)
+    coordinator.location = None
+    return coordinator
+
+
+def make_hourly_payload(days: dict[str, dict[int, int]]) -> dict:
+    """Build a minimal hourly forecast payload keyed by UTC hour."""
+    return {
+        "dies": [
+            {
+                "data": f"{day}Z",
+                "variables": {
+                    "estatCel": {
+                        "valors": [
+                            {
+                                "data": f"{day}T{hour:02d}:00Z",
+                                "valor": value,
+                            }
+                            for hour, value in hours.items()
+                        ]
+                    }
+                },
+            }
+            for day, hours in days.items()
+        ]
+    }
+
+
+def make_uvi_payload() -> dict:
+    """Build a minimal UVI payload with two local days."""
+    return {
+        "uvi": [
+            {
+                "date": "2026-11-27",
+                "hours": [
+                    {"hour": 23, "uvi": 9, "uvi_clouds": 8},
+                ],
+            },
+            {
+                "date": "2026-11-28",
+                "hours": [
+                    {"hour": 0, "uvi": 1, "uvi_clouds": 0},
+                ],
+            },
+        ]
+    }
+
+
+def test_parse_api_datetime_preserves_offsets():
+    """Existing offsets are preserved and naive values are assumed UTC."""
+    parsed = parse_api_datetime("2026-11-27T12:00:00+02:00")
+    assert parsed is not None
+    assert parsed.utcoffset() == timedelta(hours=2)
+
+    parsed = parse_api_datetime("2026-11-27T12:00:00Z")
+    assert parsed is not None
+    assert parsed.tzinfo is UTC
+
+    parsed = parse_api_datetime("2026-11-27T12:00:00")
+    assert parsed is not None
+    assert parsed.tzinfo is UTC
+
+    assert parse_api_datetime("not-a-date") is None
+    assert parse_api_datetime(None) is None
+
+
+def test_condition_uses_current_midnight_in_winter(monkeypatch):
+    """At 00:30 local the condition must come from today, not tomorrow."""
+    coordinator = make_condition_coordinator()
+    payload = make_hourly_payload(
+        {
+            "2026-11-27": {23: 1},
+            "2026-11-28": {23: 2},
+        }
+    )
+    monkeypatch.setattr(
+        coordinator_module,
+        "get_condition_from_statcel",
+        lambda code, current_time, **kwargs: {"condition": f"code-{code}"},
+    )
+
+    result = coordinator._get_condition_for_current_hour(
+        payload,
+        datetime(2026, 11, 28, 0, 30, tzinfo=TIMEZONE),
+    )
+
+    assert result["condition"] == "code-1"
+    assert result["date"] == "2026-11-28"
+    assert result["hour"] == 0
+
+
+def test_condition_uses_current_midnight_in_summer(monkeypatch):
+    """In summer the 00:00-01:59 local window belongs to today's UTC tail."""
+    coordinator = make_condition_coordinator()
+    payload = make_hourly_payload(
+        {
+            "2026-07-14": {23: 3},
+            "2026-07-15": {23: 4},
+        }
+    )
+    monkeypatch.setattr(
+        coordinator_module,
+        "get_condition_from_statcel",
+        lambda code, current_time, **kwargs: {"condition": f"code-{code}"},
+    )
+
+    result = coordinator._get_condition_for_current_hour(
+        payload,
+        datetime(2026, 7, 15, 1, 30, tzinfo=TIMEZONE),
+    )
+
+    assert result["condition"] == "code-3"
+    assert result["date"] == "2026-07-15"
+    assert result["hour"] == 1
+
+
+def test_condition_handles_dst_fall_back(monkeypatch):
+    """The repeated 02:00 local hour must match the correct UTC instant."""
+    coordinator = make_condition_coordinator()
+    payload = make_hourly_payload({"2026-10-25": {0: 5, 1: 6}})
+    monkeypatch.setattr(
+        coordinator_module,
+        "get_condition_from_statcel",
+        lambda code, current_time, **kwargs: {"condition": f"code-{code}"},
+    )
+
+    result = coordinator._get_condition_for_current_hour(
+        payload,
+        datetime(2026, 10, 25, 1, 30, tzinfo=UTC),
+    )
+
+    assert result["condition"] == "code-6"
+    assert result["date"] == "2026-10-25"
+    assert result["hour"] == 2
+
+
+def test_uvi_uses_local_date_and_hour():
+    """A UTC instant must be converted to the local UVI day and hour."""
+    coordinator = object.__new__(MeteocatUviFileCoordinator)
+
+    result = coordinator._get_uv_for_current_hour(
+        make_uvi_payload(),
+        datetime(2026, 11, 27, 23, 30, tzinfo=UTC),
+    )
+
+    assert result == {"hour": 0, "uvi": 1, "uvi_clouds": 0}
