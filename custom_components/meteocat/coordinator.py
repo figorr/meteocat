@@ -154,6 +154,42 @@ def _next_moon_phase_dates(
         return None, None
 
 
+def _current_moon_cycle(
+    latitude: float, longitude: float, now: datetime, tz: ZoneInfo
+) -> tuple[datetime | None, datetime | None]:
+    """Return the moon rise/set pair that contains or follows the current time."""
+    try:
+        rises: list[datetime] = []
+        settings: list[datetime] = []
+        for offset in (-1, 0, 1, 2):
+            rise, set_ = moon_rise_set_local(
+                latitude, longitude, now.date() + timedelta(days=offset), tz
+            )
+            if rise:
+                rises.append(rise)
+            if set_:
+                settings.append(set_)
+        rises.sort()
+        settings.sort()
+
+        cycles: list[tuple[datetime, datetime]] = []
+        for rise in rises:
+            following = next((moment for moment in settings if moment > rise), None)
+            if following:
+                cycles.append((rise, following))
+
+        for rise, set_ in cycles:
+            if rise <= now < set_:
+                return rise, set_
+
+        upcoming = [(rise, set_) for rise, set_ in cycles if rise > now]
+        if upcoming:
+            return upcoming[0]
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("Could not calculate the current moon cycle: %s", err)
+    return None, None
+
+
 def _serialize_sun_events(events: dict) -> dict:
     """Serialize the datetime values of a sun_events mapping."""
     return {
@@ -4303,6 +4339,8 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
     def __init__(self, hass: HomeAssistant, entry_data: dict):
         self.town_id = entry_data["town_id"]
         self.timezone_str = hass.config.time_zone or "Europe/Madrid"
+        self.latitude = entry_data.get("latitude")
+        self.longitude = entry_data.get("longitude")
 
         files_folder = get_storage_dir(hass, "files")
         self.moon_file = files_folder / f"moon_{self.town_id.lower()}_data.json"
@@ -4339,6 +4377,8 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
                 "next_new_moon": None,
                 "moonrise": None,
                 "moonset": None,
+                "moonrise_current": None,
+                "moonset_current": None,
             }
 
         dades = existing_data["dades"][0]
@@ -4351,6 +4391,11 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
             datetime.fromisoformat(update_date_str)
             if update_date_str
             else datetime.now(ZoneInfo(self.timezone_str))
+        )
+
+        tz = ZoneInfo(self.timezone_str)
+        moonrise_current, moonset_current = _current_moon_cycle(
+            self.latitude, self.longitude, datetime.now(tz), tz
         )
 
         # Simplemente devolvemos los datos cargados, aunque estén desfasados
@@ -4369,4 +4414,6 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
             "next_new_moon": dades.get("next_new_moon"),
             "moonrise": moonrise_str,
             "moonset": moonset_str,
+            "moonrise_current": moonrise_current.isoformat() if moonrise_current else None,
+            "moonset_current": moonset_current.isoformat() if moonset_current else None,
         }

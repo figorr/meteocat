@@ -2905,6 +2905,8 @@ class MeteocatMoonSensor(CoordinatorEntity[MeteocatMoonFileCoordinator], SensorE
         attributes["lunation_duration"] = self.coordinator.data.get("lunation_duration")
         attributes["next_full_moon"] = self.coordinator.data.get("next_full_moon")
         attributes["next_new_moon"] = self.coordinator.data.get("next_new_moon")
+        attributes["moonrise_current"] = self.coordinator.data.get("moonrise_current")
+        attributes["moonset_current"] = self.coordinator.data.get("moonset_current")
         attributes["last_updated"] = self.coordinator.data.get("last_lunar_update_date")
         return attributes
 

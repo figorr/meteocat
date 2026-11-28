@@ -6,6 +6,7 @@ import custom_components.meteocat.coordinator as coordinator_module
 from custom_components.meteocat.coordinator import (
     MeteocatConditionCoordinator,
     MeteocatUviFileCoordinator,
+    _current_moon_cycle,
     _next_moon_phase_dates,
     _serialize_sun_events,
 )
@@ -181,6 +182,30 @@ def test_next_moon_phase_dates():
 
     assert next_full == date(2026, 12, 24)
     assert next_new == date(2026, 12, 8)
+
+
+def test_current_moon_cycle_keeps_the_active_cross_midnight_pair():
+    """A moonrise at 21:39 pairs with the next day's 12:30 moonset."""
+    now = datetime(2026, 11, 28, 21, 45, tzinfo=TIMEZONE)
+
+    rise, set_ = _current_moon_cycle(41.38197, 1.93564, now, TIMEZONE)
+
+    assert rise is not None and set_ is not None
+    assert rise.astimezone(TIMEZONE).strftime("%d/%m %H:%M") == "28/11 21:39"
+    assert set_.astimezone(TIMEZONE).strftime("%d/%m %H:%M") == "29/11 12:30"
+    assert rise < now < set_
+
+
+def test_current_moon_cycle_detects_visible_and_upcoming_moons():
+    """The helper returns the active cycle or the next one when the moon is down."""
+    visible_now = datetime(2026, 11, 28, 3, 0, tzinfo=TIMEZONE)
+    rise, set_ = _current_moon_cycle(41.38197, 1.93564, visible_now, TIMEZONE)
+    assert rise < visible_now < set_
+
+    below_now = datetime(2026, 11, 28, 18, 0, tzinfo=TIMEZONE)
+    rise, set_ = _current_moon_cycle(41.38197, 1.93564, below_now, TIMEZONE)
+    assert rise > below_now
+    assert set_ > rise
 
 
 def test_serialize_sun_events():
