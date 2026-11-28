@@ -2698,7 +2698,7 @@ class MeteocatSunPositionSensor(CoordinatorEntity[MeteocatSunFileCoordinator], S
             if key in data:
                 attrs[key] = data[key]
 
-        for key in ("latitude", "longitude", "subsolar_latitude", "subsolar_longitude"):
+        for key in ("latitude", "longitude", "subsolar_latitude", "subsolar_longitude", "today_positions"):
             if key in data:
                 attrs[key] = data[key]
 

@@ -3410,7 +3410,7 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
             )
             or any(
                 key not in dades
-                for key in ("latitude", "longitude", "subsolar_latitude", "subsolar_longitude")
+                for key in ("latitude", "longitude", "subsolar_latitude", "subsolar_longitude", "today_positions")
             )
             or set(dades.get("today") or {}) != expected_today_keys
             or set(dades.get("tomorrow") or {}) != expected_today_keys
@@ -3641,6 +3641,19 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
             next_sunrise = next_event("sunrise")
             next_sunset = next_event("sunset")
             subsolar = subsolar_point(now)
+            day_start = datetime.combine(today, time(0, 0), tzinfo=ZoneInfo(self.timezone_str))
+            today_positions = []
+            for minute in range(0, 1440, 15):
+                moment = day_start + timedelta(minutes=minute)
+                pos = self.location.sun_position(dt=moment, local=True)
+                sub = subsolar_point(moment)
+                today_positions.append([
+                    minute,
+                    round(pos["elevation"], 1),
+                    round(pos["azimuth"], 1),
+                    sub["latitude"],
+                    sub["longitude"],
+                ])
             dades_dict = {
                 "dawn_civil": dawn_civil.isoformat() if dawn_civil else None,
                 "dawn_nautical": dawn_nautical.isoformat() if dawn_nautical else None,
@@ -3665,6 +3678,7 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                 "longitude": self.longitude,
                 "subsolar_latitude": subsolar["latitude"],
                 "subsolar_longitude": subsolar["longitude"],
+                "today_positions": today_positions,
             }
 
             # AÑADIR POSICIÓN SOLAR
@@ -3832,6 +3846,7 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
                 "longitude": dades.get("longitude"),
                 "subsolar_latitude": dades.get("subsolar_latitude"),
                 "subsolar_longitude": dades.get("subsolar_longitude"),
+                "today_positions": dades.get("today_positions"),
                 "sun_elevation": dades.get("sun_elevation"),
                 "sun_azimuth": dades.get("sun_azimuth"),
                 "sun_horizon_position": dades.get("sun_horizon_position"),
@@ -3874,6 +3889,7 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
             "longitude": self.longitude,
             "subsolar_latitude": None,
             "subsolar_longitude": None,
+            "today_positions": None,
             "sun_elevation": None,
             "sun_azimuth": None,
             "sun_horizon_position": None,
