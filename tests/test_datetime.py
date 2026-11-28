@@ -6,6 +6,8 @@ import custom_components.meteocat.coordinator as coordinator_module
 from custom_components.meteocat.coordinator import (
     MeteocatConditionCoordinator,
     MeteocatUviFileCoordinator,
+    _next_moon_phase_dates,
+    _serialize_sun_events,
 )
 from custom_components.meteocat.helpers import (
     get_moon_rise_set_local,
@@ -173,3 +175,24 @@ def test_moon_events_are_grouped_by_local_date():
 
     assert rise is not None
     assert rise.astimezone(TIMEZONE).date() == local_date
+
+
+def test_next_moon_phase_dates():
+    """Next full/new moon dates are returned in the local timezone."""
+    next_full, next_new = _next_moon_phase_dates(date(2026, 11, 28), TIMEZONE)
+
+    assert next_full == date(2026, 12, 24)
+    assert next_new == date(2026, 12, 8)
+
+
+def test_serialize_sun_events():
+    """Sun event datetime values become ISO strings; numeric values stay."""
+    events = {
+        "sunrise": datetime(2026, 11, 28, 7, 55, tzinfo=TIMEZONE),
+        "daylight_duration": 9.48,
+    }
+
+    result = _serialize_sun_events(events)
+
+    assert result["sunrise"] == "2026-11-28T07:55:00+01:00"
+    assert result["daylight_duration"] == 9.48

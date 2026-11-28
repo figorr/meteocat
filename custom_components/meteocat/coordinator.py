@@ -21,6 +21,7 @@ from solarmoonpy.moon import (
     moon_distance,
     moon_angular_diameter,
     lunation_number,
+    find_last_phase_exact,
     get_moon_phase_name,
     get_lunation_duration
 )
@@ -120,6 +121,45 @@ DEFAULT_MOON_FILE_UPDATE_INTERVAL = timedelta(seconds=30)
 
 # Definir la zona horaria local
 TIMEZONE = ZoneInfo("Europe/Madrid")
+
+MOON_SYNODIC_MONTH_DAYS = 29.530588853
+
+SUN_EVENT_KEYS = (
+    "dawn_astronomical",
+    "dawn_nautical",
+    "dawn_civil",
+    "sunrise",
+    "noon",
+    "sunset",
+    "dusk_civil",
+    "dusk_nautical",
+    "dusk_astronomical",
+    "midnight",
+)
+
+
+def _next_moon_phase_dates(today: date, tz: ZoneInfo) -> tuple[date, date]:
+    """Return the next full-moon and new-moon dates in the local timezone."""
+    next_new = (
+        find_last_phase_exact(today, 0.0)
+        + timedelta(days=MOON_SYNODIC_MONTH_DAYS)
+    ).astimezone(tz)
+    next_full = (
+        find_last_phase_exact(today, 180.0)
+        + timedelta(days=MOON_SYNODIC_MONTH_DAYS)
+    ).astimezone(tz)
+    return next_full.date(), next_new.date()
+
+
+def _serialize_sun_events(events: dict) -> dict:
+    """Serialize the datetime values of a sun_events mapping."""
+    return {
+        key: events[key].isoformat()
+        if isinstance(events[key], datetime)
+        else events[key]
+        for key in (*SUN_EVENT_KEYS, "daylight_duration")
+        if key in events
+    }
 
 
 def _parse_required_datetime(value: str) -> datetime:
@@ -3332,12 +3372,7 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
         def get_expected_sun_data():
             """Selecciona si usar los eventos de hoy o mañana según la hora actual."""
             expected = {}
-            events = [
-                "dawn_astronomical", "dawn_nautical", "dawn_civil",
-                "sunrise", "noon", "sunset",
-                "dusk_civil", "dusk_nautical", "dusk_astronomical",
-                "midnight"
-            ]
+            events = SUN_EVENT_KEYS
             for event in events:
                 event_time = events_today.get(event)
                 if event_time and now >= event_time:
@@ -3364,6 +3399,15 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
             return result
 
         dades = existing_data["dades"][0]
+        expected_today_keys = set(SUN_EVENT_KEYS) | {"daylight_duration"}
+        missing_new_fields = (
+            any(
+                key not in dades
+                for key in ("today", "tomorrow", "next_sunrise", "next_sunset")
+            )
+            or set(dades.get("today") or {}) != expected_today_keys
+            or set(dades.get("tomorrow") or {}) != expected_today_keys
+        )
 
         try:
             saved = {k: (datetime.fromisoformat(v) if k != "daylight_duration" else v)
@@ -3453,7 +3497,7 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
             position_needs_update = True
 
         # === 8️⃣ Si nada cambió, no se actualiza ===
-        if not changed_events and not position_needs_update:
+        if not changed_events and not position_needs_update and not missing_new_fields:
             _LOGGER.debug("☀️ Datos solares actuales coinciden con lo esperado. No se actualiza.")
             self._force_update = False
             return existing_data
@@ -3501,8 +3545,19 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
     ) -> dict:
         """Guarda los datos solares pasados, usando valores existentes si no se proporcionan."""
         try:
-            now = datetime.now(tz=ZoneInfo(self.timezone_str))
+            now = now or datetime.now(tz=ZoneInfo(self.timezone_str))
             today = now.date()
+            events_today = self.location.sun_events(date=today, local=True)
+            events_tomorrow = self.location.sun_events(
+                date=today + timedelta(days=1), local=True
+            )
+
+            def next_event(key: str) -> datetime | None:
+                for events in (events_today, events_tomorrow):
+                    value = events.get(key)
+                    if value and value > now:
+                        return value
+                return events_tomorrow.get(key)
 
             # Cargar datos existentes para preservar valores no cambiados
             existing_data = await load_json_from_file(self.sun_file) or {}
@@ -3560,6 +3615,8 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                     daylight_duration = (sunset - sunrise).total_seconds() / 3600 if sunrise and sunset else None
 
             # CONSTRUIR DADES
+            next_sunrise = next_event("sunrise")
+            next_sunset = next_event("sunset")
             dades_dict = {
                 "dawn_civil": dawn_civil.isoformat() if dawn_civil else None,
                 "dawn_nautical": dawn_nautical.isoformat() if dawn_nautical else None,
@@ -3572,6 +3629,10 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                 "dusk_astronomical": dusk_astronomical.isoformat() if dusk_astronomical else None,
                 "midnight": midnight.isoformat() if midnight else None,
                 "daylight_duration": daylight_duration,
+                "today": _serialize_sun_events(events_today),
+                "tomorrow": _serialize_sun_events(events_tomorrow),
+                "next_sunrise": next_sunrise.isoformat() if next_sunrise else None,
+                "next_sunset": next_sunset.isoformat() if next_sunset else None,
             }
 
             # AÑADIR POSICIÓN SOLAR
@@ -3725,6 +3786,10 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
                 "dusk_astronomical": dades.get("dusk_astronomical"),
                 "midnight": dades.get("midnight"),
                 "daylight_duration": dades.get("daylight_duration"),
+                "today": dades.get("today"),
+                "tomorrow": dades.get("tomorrow"),
+                "next_sunrise": dades.get("next_sunrise"),
+                "next_sunset": dades.get("next_sunset"),
                 "sun_elevation": dades.get("sun_elevation"),
                 "sun_azimuth": dades.get("sun_azimuth"),
                 "sun_horizon_position": dades.get("sun_horizon_position"),
@@ -3755,6 +3820,10 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
             "dusk_astronomical": None,
             "midnight": None,
             "daylight_duration": None,
+            "today": None,
+            "tomorrow": None,
+            "next_sunrise": None,
+            "next_sunset": None,
             "sun_elevation": None,
             "sun_azimuth": None,
             "sun_horizon_position": None,
@@ -3834,6 +3903,16 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
             return result
 
         dades = existing_data["dades"][0]
+        if "next_full_moon" not in dades or "next_new_moon" not in dades:
+            next_full, next_new = _next_moon_phase_dates(
+                now.date(), ZoneInfo(self.timezone_str)
+            )
+            dades = dict(dades)
+            dades["next_full_moon"] = next_full.isoformat()
+            dades["next_new_moon"] = next_new.isoformat()
+            existing_data["dades"][0] = dades
+            await save_json_to_file(existing_data, self.moon_file)
+
         last_lunar_update_date_str = existing_data["actualitzat"].get("last_lunar_update_date")
         last_lunar_update_date = (
             datetime.fromisoformat(f"{last_lunar_update_date_str}T00:00:00").date()
@@ -3951,6 +4030,7 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
             today = now.date()
             next_day = today + timedelta(days=1)
             next_next_day = today + timedelta(days=2)
+            next_full_moon, next_new_moon = _next_moon_phase_dates(today, tz)
 
             _LOGGER.debug("🌙 Calculando nuevos datos (update_type=%s)...", update_type)
 
@@ -4094,6 +4174,8 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
                         "moon_angular_diameter": angular_diameter,
                         "lunation": lunation,
                         "lunation_duration": lunation_duration,
+                        "next_full_moon": next_full_moon.isoformat(),
+                        "next_new_moon": next_new_moon.isoformat(),
                         "moonrise": moonrise_final.isoformat() if moonrise_final else None,
                         "moonset": moonset_final.isoformat() if moonset_final else None,
                     }
@@ -4187,6 +4269,8 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
                 "moon_angular_diameter": None,
                 "lunation": None,
                 "lunation_duration": None,
+                "next_full_moon": None,
+                "next_new_moon": None,
                 "moonrise": None,
                 "moonset": None,
             }
@@ -4215,6 +4299,8 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
             "moon_angular_diameter": dades.get("moon_angular_diameter"),
             "lunation": dades.get("lunation"),
             "lunation_duration": dades.get("lunation_duration"),
+            "next_full_moon": dades.get("next_full_moon"),
+            "next_new_moon": dades.get("next_new_moon"),
             "moonrise": moonrise_str,
             "moonset": moonset_str,
         }

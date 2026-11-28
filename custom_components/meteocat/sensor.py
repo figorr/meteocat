@@ -2689,7 +2689,11 @@ class MeteocatSunPositionSensor(CoordinatorEntity[MeteocatSunFileCoordinator], S
         for key in event_keys:
             if key in data:
                 attrs[key] = data[key]
-        
+
+        for key in ("today", "tomorrow", "next_sunrise", "next_sunset"):
+            if key in data:
+                attrs[key] = data[key]
+
         attrs["last_updated"] = data.get("sun_position_updated")
 
         return attrs
@@ -2891,6 +2895,8 @@ class MeteocatMoonSensor(CoordinatorEntity[MeteocatMoonFileCoordinator], SensorE
         attributes["moon_angular_diameter"] = self.coordinator.data.get("moon_angular_diameter")
         attributes["lunation"] = self.coordinator.data.get("lunation")
         attributes["lunation_duration"] = self.coordinator.data.get("lunation_duration")
+        attributes["next_full_moon"] = self.coordinator.data.get("next_full_moon")
+        attributes["next_new_moon"] = self.coordinator.data.get("next_new_moon")
         attributes["last_updated"] = self.coordinator.data.get("last_lunar_update_date")
         return attributes
 
