@@ -3408,6 +3408,10 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                 key not in dades
                 for key in ("today", "tomorrow", "next_sunrise", "next_sunset")
             )
+            or any(
+                key not in dades
+                for key in ("latitude", "longitude", "subsolar_latitude", "subsolar_longitude")
+            )
             or set(dades.get("today") or {}) != expected_today_keys
             or set(dades.get("tomorrow") or {}) != expected_today_keys
         )
