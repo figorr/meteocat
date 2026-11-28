@@ -126,9 +126,13 @@ SUN_EVENT_KEYS = (
     "dawn_astronomical",
     "dawn_nautical",
     "dawn_civil",
+    "blue_hour_morning_end",
     "sunrise",
+    "golden_hour_morning_end",
     "noon",
+    "golden_hour_evening_start",
     "sunset",
+    "blue_hour_evening_start",
     "dusk_civil",
     "dusk_nautical",
     "dusk_astronomical",
@@ -3530,9 +3534,13 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
         dawn_civil: Optional[datetime] = None,
         dawn_nautical: Optional[datetime] = None,
         dawn_astronomical: Optional[datetime] = None,
+        blue_hour_morning_end: Optional[datetime] = None,
         sunrise: Optional[datetime] = None,
+        golden_hour_morning_end: Optional[datetime] = None,
         noon: Optional[datetime] = None,
+        golden_hour_evening_start: Optional[datetime] = None,
         sunset: Optional[datetime] = None,
+        blue_hour_evening_start: Optional[datetime] = None,
         dusk_civil: Optional[datetime] = None,
         dusk_nautical: Optional[datetime] = None,
         dusk_astronomical: Optional[datetime] = None,
@@ -3567,9 +3575,13 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                     "dawn_civil": datetime.fromisoformat(existing_dades["dawn_civil"]) if existing_dades.get("dawn_civil") else None,
                     "dawn_nautical": datetime.fromisoformat(existing_dades["dawn_nautical"]) if existing_dades.get("dawn_nautical") else None,
                     "dawn_astronomical": datetime.fromisoformat(existing_dades["dawn_astronomical"]) if existing_dades.get("dawn_astronomical") else None,
+                    "blue_hour_morning_end": datetime.fromisoformat(existing_dades["blue_hour_morning_end"]) if existing_dades.get("blue_hour_morning_end") else None,
                     "sunrise": datetime.fromisoformat(existing_dades["sunrise"]) if existing_dades.get("sunrise") else None,
+                    "golden_hour_morning_end": datetime.fromisoformat(existing_dades["golden_hour_morning_end"]) if existing_dades.get("golden_hour_morning_end") else None,
                     "noon": datetime.fromisoformat(existing_dades["noon"]) if existing_dades.get("noon") else None,
+                    "golden_hour_evening_start": datetime.fromisoformat(existing_dades["golden_hour_evening_start"]) if existing_dades.get("golden_hour_evening_start") else None,
                     "sunset": datetime.fromisoformat(existing_dades["sunset"]) if existing_dades.get("sunset") else None,
+                    "blue_hour_evening_start": datetime.fromisoformat(existing_dades["blue_hour_evening_start"]) if existing_dades.get("blue_hour_evening_start") else None,
                     "dusk_civil": datetime.fromisoformat(existing_dades["dusk_civil"]) if existing_dades.get("dusk_civil") else None,
                     "dusk_nautical": datetime.fromisoformat(existing_dades["dusk_nautical"]) if existing_dades.get("dusk_nautical") else None,
                     "dusk_astronomical": datetime.fromisoformat(existing_dades["dusk_astronomical"]) if existing_dades.get("dusk_astronomical") else None,
@@ -3581,14 +3593,18 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                 saved = {}
 
             # Si no se proporcionan valores, usar los existentes o calcularlos
-            if not any([dawn_civil, dawn_nautical, dawn_astronomical, sunrise, noon, sunset, dusk_civil, dusk_nautical, dusk_astronomical, midnight]):
+            if not any([dawn_civil, dawn_nautical, dawn_astronomical, blue_hour_morning_end, sunrise, golden_hour_morning_end, noon, golden_hour_evening_start, sunset, blue_hour_evening_start, dusk_civil, dusk_nautical, dusk_astronomical, midnight]):
                 events = self.location.sun_events(date=today, local=True)
                 dawn_civil = events["dawn_civil"]
                 dawn_nautical = events["dawn_nautical"]
                 dawn_astronomical = events["dawn_astronomical"]
+                blue_hour_morning_end = events["blue_hour_morning_end"]
                 sunrise = events["sunrise"]
+                golden_hour_morning_end = events["golden_hour_morning_end"]
                 noon = events["noon"]
+                golden_hour_evening_start = events["golden_hour_evening_start"]
                 sunset = events["sunset"]
+                blue_hour_evening_start = events["blue_hour_evening_start"]
                 dusk_civil = events["dusk_civil"]
                 dusk_nautical = events["dusk_nautical"]
                 dusk_astronomical = events["dusk_astronomical"]
@@ -3599,9 +3615,13 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                 dawn_civil = dawn_civil if dawn_civil is not None else saved.get("dawn_civil")
                 dawn_nautical = dawn_nautical if dawn_nautical is not None else saved.get("dawn_nautical")
                 dawn_astronomical = dawn_astronomical if dawn_astronomical is not None else saved.get("dawn_astronomical")
+                blue_hour_morning_end = blue_hour_morning_end if blue_hour_morning_end is not None else saved.get("blue_hour_morning_end")
                 sunrise = sunrise if sunrise is not None else saved.get("sunrise")
+                golden_hour_morning_end = golden_hour_morning_end if golden_hour_morning_end is not None else saved.get("golden_hour_morning_end")
                 noon = noon if noon is not None else saved.get("noon")
+                golden_hour_evening_start = golden_hour_evening_start if golden_hour_evening_start is not None else saved.get("golden_hour_evening_start")
                 sunset = sunset if sunset is not None else saved.get("sunset")
+                blue_hour_evening_start = blue_hour_evening_start if blue_hour_evening_start is not None else saved.get("blue_hour_evening_start")
                 dusk_civil = dusk_civil if dusk_civil is not None else saved.get("dusk_civil")
                 dusk_nautical = dusk_nautical if dusk_nautical is not None else saved.get("dusk_nautical")
                 dusk_astronomical = dusk_astronomical if dusk_astronomical is not None else saved.get("dusk_astronomical")
@@ -3619,9 +3639,13 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                 "dawn_civil": dawn_civil.isoformat() if dawn_civil else None,
                 "dawn_nautical": dawn_nautical.isoformat() if dawn_nautical else None,
                 "dawn_astronomical": dawn_astronomical.isoformat() if dawn_astronomical else None,
+                "blue_hour_morning_end": blue_hour_morning_end.isoformat() if blue_hour_morning_end else None,
                 "sunrise": sunrise.isoformat() if sunrise else None,
+                "golden_hour_morning_end": golden_hour_morning_end.isoformat() if golden_hour_morning_end else None,
                 "noon": noon.isoformat() if noon else None,
+                "golden_hour_evening_start": golden_hour_evening_start.isoformat() if golden_hour_evening_start else None,
                 "sunset": sunset.isoformat() if sunset else None,
+                "blue_hour_evening_start": blue_hour_evening_start.isoformat() if blue_hour_evening_start else None,
                 "dusk_civil": dusk_civil.isoformat() if dusk_civil else None,
                 "dusk_nautical": dusk_nautical.isoformat() if dusk_nautical else None,
                 "dusk_astronomical": dusk_astronomical.isoformat() if dusk_astronomical else None,
@@ -3776,9 +3800,13 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
                 "dawn_civil": dades.get("dawn_civil"),
                 "dawn_nautical": dades.get("dawn_nautical"),
                 "dawn_astronomical": dawn_astro_str,
+                "blue_hour_morning_end": dades.get("blue_hour_morning_end"),
                 "sunrise": dades.get("sunrise"),
+                "golden_hour_morning_end": dades.get("golden_hour_morning_end"),
                 "noon": dades.get("noon"),
+                "golden_hour_evening_start": dades.get("golden_hour_evening_start"),
                 "sunset": dades.get("sunset"),
+                "blue_hour_evening_start": dades.get("blue_hour_evening_start"),
                 "dusk_civil": dades.get("dusk_civil"),
                 "dusk_nautical": dades.get("dusk_nautical"),
                 "dusk_astronomical": dades.get("dusk_astronomical"),
@@ -3807,14 +3835,18 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
         now = datetime.now(ZoneInfo(self.timezone_str)).isoformat()
         return {
             "actualizado": now,
-            "sunrise": None,
-            "sunset": None,
-            "noon": None,
             "dawn_civil": None,
-            "dusk_civil": None,
             "dawn_nautical": None,
-            "dusk_nautical": None,
             "dawn_astronomical": None,
+            "blue_hour_morning_end": None,
+            "sunrise": None,
+            "golden_hour_morning_end": None,
+            "noon": None,
+            "golden_hour_evening_start": None,
+            "sunset": None,
+            "blue_hour_evening_start": None,
+            "dusk_civil": None,
+            "dusk_nautical": None,
             "dusk_astronomical": None,
             "midnight": None,
             "daylight_duration": None,
