@@ -9,10 +9,8 @@ from custom_components.meteocat.coordinator import (
     _next_moon_phase_dates,
     _serialize_sun_events,
 )
-from custom_components.meteocat.helpers import (
-    get_moon_rise_set_local,
-    parse_api_datetime,
-)
+from custom_components.meteocat.helpers import parse_api_datetime
+from solarmoonpy.moon import moon_rise_set_local
 
 TIMEZONE = coordinator_module.TIMEZONE
 
@@ -171,7 +169,7 @@ def test_moon_events_are_grouped_by_local_date():
     """A moonrise just after local midnight belongs to the new local day."""
     local_date = date(2026, 1, 10)
 
-    rise, _ = get_moon_rise_set_local(41.3851, 2.1734, local_date, TIMEZONE)
+    rise, _ = moon_rise_set_local(41.3851, 2.1734, local_date, TIMEZONE)
 
     assert rise is not None
     assert rise.astimezone(TIMEZONE).date() == local_date

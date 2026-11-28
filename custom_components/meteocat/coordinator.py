@@ -17,11 +17,12 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from solarmoonpy.moon import (
     moon_phase,
     moon_day,
+    moon_rise_set_local,
     illuminated_percentage,
     moon_distance,
     moon_angular_diameter,
     lunation_number,
-    find_last_phase_exact,
+    next_moon_phase,
     get_moon_phase_name,
     get_lunation_duration
 )
@@ -47,7 +48,6 @@ from .reminder import async_cancel_api_key_reminder
 from .helpers import (
     CacheFile,
     async_migrate_legacy_quotes,
-    get_moon_rise_set_local,
     get_quotes_file,
     get_quotes_lock,
     get_storage_dir,
@@ -122,8 +122,6 @@ DEFAULT_MOON_FILE_UPDATE_INTERVAL = timedelta(seconds=30)
 # Definir la zona horaria local
 TIMEZONE = ZoneInfo("Europe/Madrid")
 
-MOON_SYNODIC_MONTH_DAYS = 29.530588853
-
 SUN_EVENT_KEYS = (
     "dawn_astronomical",
     "dawn_nautical",
@@ -143,14 +141,8 @@ def _next_moon_phase_dates(
 ) -> tuple[date | None, date | None]:
     """Return the next full-moon and new-moon dates in the local timezone."""
     try:
-        next_new = (
-            find_last_phase_exact(today, 0.0)
-            + timedelta(days=MOON_SYNODIC_MONTH_DAYS)
-        ).astimezone(tz)
-        next_full = (
-            find_last_phase_exact(today, 180.0)
-            + timedelta(days=MOON_SYNODIC_MONTH_DAYS)
-        ).astimezone(tz)
+        next_new = next_moon_phase(today, 0.0).astimezone(tz)
+        next_full = next_moon_phase(today, 180.0).astimezone(tz)
         return next_full.date(), next_new.date()
     except Exception as err:  # noqa: BLE001
         _LOGGER.warning("Could not calculate the next moon phases: %s", err)
@@ -4065,9 +4057,9 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
                 # Si faltan moonrise o moonset, calcular de fallback
                 if moonrise_final is None or moonset_final is None:
                     _LOGGER.debug("🌙 Falta algún evento lunar, calculando de fallback.")
-                    moonrise_today, moonset_today = get_moon_rise_set_local(self.latitude, self.longitude, today, tz)
-                    moonrise_tomorrow, moonset_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_day, tz)
-                    moonrise_next_tomorrow, moonset_next_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_next_day, tz)
+                    moonrise_today, moonset_today = moon_rise_set_local(self.latitude, self.longitude, today, tz)
+                    moonrise_tomorrow, moonset_tomorrow = moon_rise_set_local(self.latitude, self.longitude, next_day, tz)
+                    moonrise_next_tomorrow, moonset_next_tomorrow = moon_rise_set_local(self.latitude, self.longitude, next_next_day, tz)
 
                     # Convertir a zona local
                     events = {
@@ -4097,9 +4089,9 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
 
             else:
                 # Calcular eventos lunares
-                moonrise_today, moonset_today = get_moon_rise_set_local(self.latitude, self.longitude, today, tz)
-                moonrise_tomorrow, moonset_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_day, tz)
-                moonrise_next_tomorrow, moonset_next_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_next_day, tz)
+                moonrise_today, moonset_today = moon_rise_set_local(self.latitude, self.longitude, today, tz)
+                moonrise_tomorrow, moonset_tomorrow = moon_rise_set_local(self.latitude, self.longitude, next_day, tz)
+                moonrise_next_tomorrow, moonset_next_tomorrow = moon_rise_set_local(self.latitude, self.longitude, next_next_day, tz)
 
                 # Convertir a zona local
                 events = {
