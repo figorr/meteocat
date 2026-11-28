@@ -143,15 +143,22 @@ SUN_EVENT_KEYS = (
 
 def _next_moon_phase_dates(
     today: date, tz: ZoneInfo
-) -> tuple[date | None, date | None]:
-    """Return the next full-moon and new-moon dates in the local timezone."""
+) -> tuple[date | None, date | None, date | None, date | None]:
+    """Return the next full, new, first-quarter and last-quarter dates."""
     try:
         next_new = next_moon_phase(today, 0.0).astimezone(tz)
+        next_first_quarter = next_moon_phase(today, 90.0).astimezone(tz)
         next_full = next_moon_phase(today, 180.0).astimezone(tz)
-        return next_full.date(), next_new.date()
+        next_last_quarter = next_moon_phase(today, 270.0).astimezone(tz)
+        return (
+            next_full.date(),
+            next_new.date(),
+            next_first_quarter.date(),
+            next_last_quarter.date(),
+        )
     except Exception as err:  # noqa: BLE001
         _LOGGER.warning("Could not calculate the next moon phases: %s", err)
-        return None, None
+        return None, None, None, None
 
 
 def _current_moon_cycle(
@@ -4005,13 +4012,23 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
             return result
 
         dades = existing_data["dades"][0]
-        if "next_full_moon" not in dades or "next_new_moon" not in dades:
-            next_full, next_new = _next_moon_phase_dates(
+        if any(
+            key not in dades
+            for key in (
+                "next_full_moon",
+                "next_new_moon",
+                "next_first_quarter",
+                "next_last_quarter",
+            )
+        ):
+            next_full, next_new, next_first, next_last = _next_moon_phase_dates(
                 now.date(), ZoneInfo(self.timezone_str)
             )
             dades = dict(dades)
             dades["next_full_moon"] = next_full.isoformat() if next_full else None
             dades["next_new_moon"] = next_new.isoformat() if next_new else None
+            dades["next_first_quarter"] = next_first.isoformat() if next_first else None
+            dades["next_last_quarter"] = next_last.isoformat() if next_last else None
             existing_data["dades"][0] = dades
             await save_json_to_file(existing_data, self.moon_file)
 
@@ -4132,7 +4149,7 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
             today = now.date()
             next_day = today + timedelta(days=1)
             next_next_day = today + timedelta(days=2)
-            next_full_moon, next_new_moon = _next_moon_phase_dates(today, tz)
+            next_full_moon, next_new_moon, next_first_quarter, next_last_quarter = _next_moon_phase_dates(today, tz)
 
             _LOGGER.debug("🌙 Calculando nuevos datos (update_type=%s)...", update_type)
 
@@ -4278,6 +4295,8 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
                         "lunation_duration": lunation_duration,
                         "next_full_moon": next_full_moon.isoformat() if next_full_moon else None,
                         "next_new_moon": next_new_moon.isoformat() if next_new_moon else None,
+                        "next_first_quarter": next_first_quarter.isoformat() if next_first_quarter else None,
+                        "next_last_quarter": next_last_quarter.isoformat() if next_last_quarter else None,
                         "moonrise": moonrise_final.isoformat() if moonrise_final else None,
                         "moonset": moonset_final.isoformat() if moonset_final else None,
                     }
@@ -4375,6 +4394,8 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
                 "lunation_duration": None,
                 "next_full_moon": None,
                 "next_new_moon": None,
+                "next_first_quarter": None,
+                "next_last_quarter": None,
                 "moonrise": None,
                 "moonset": None,
                 "moonrise_current": None,
@@ -4412,6 +4433,8 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
             "lunation_duration": dades.get("lunation_duration"),
             "next_full_moon": dades.get("next_full_moon"),
             "next_new_moon": dades.get("next_new_moon"),
+            "next_first_quarter": dades.get("next_first_quarter"),
+            "next_last_quarter": dades.get("next_last_quarter"),
             "moonrise": moonrise_str,
             "moonset": moonset_str,
             "moonrise_current": moonrise_current.isoformat() if moonrise_current else None,

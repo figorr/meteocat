@@ -177,11 +177,15 @@ def test_moon_events_are_grouped_by_local_date():
 
 
 def test_next_moon_phase_dates():
-    """Next full/new moon dates are returned in the local timezone."""
-    next_full, next_new = _next_moon_phase_dates(date(2026, 11, 28), TIMEZONE)
+    """Next full/new and quarter dates are returned in the local timezone."""
+    next_full, next_new, next_first, next_last = _next_moon_phase_dates(
+        date(2026, 11, 28), TIMEZONE
+    )
 
     assert next_full == date(2026, 12, 24)
     assert next_new == date(2026, 12, 8)
+    assert next_first == date(2026, 12, 17)
+    assert next_last == date(2026, 12, 30)
 
 
 def test_current_moon_cycle_keeps_the_active_cross_midnight_pair():
