@@ -138,17 +138,23 @@ SUN_EVENT_KEYS = (
 )
 
 
-def _next_moon_phase_dates(today: date, tz: ZoneInfo) -> tuple[date, date]:
+def _next_moon_phase_dates(
+    today: date, tz: ZoneInfo
+) -> tuple[date | None, date | None]:
     """Return the next full-moon and new-moon dates in the local timezone."""
-    next_new = (
-        find_last_phase_exact(today, 0.0)
-        + timedelta(days=MOON_SYNODIC_MONTH_DAYS)
-    ).astimezone(tz)
-    next_full = (
-        find_last_phase_exact(today, 180.0)
-        + timedelta(days=MOON_SYNODIC_MONTH_DAYS)
-    ).astimezone(tz)
-    return next_full.date(), next_new.date()
+    try:
+        next_new = (
+            find_last_phase_exact(today, 0.0)
+            + timedelta(days=MOON_SYNODIC_MONTH_DAYS)
+        ).astimezone(tz)
+        next_full = (
+            find_last_phase_exact(today, 180.0)
+            + timedelta(days=MOON_SYNODIC_MONTH_DAYS)
+        ).astimezone(tz)
+        return next_full.date(), next_new.date()
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("Could not calculate the next moon phases: %s", err)
+        return None, None
 
 
 def _serialize_sun_events(events: dict) -> dict:
@@ -3908,8 +3914,8 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
                 now.date(), ZoneInfo(self.timezone_str)
             )
             dades = dict(dades)
-            dades["next_full_moon"] = next_full.isoformat()
-            dades["next_new_moon"] = next_new.isoformat()
+            dades["next_full_moon"] = next_full.isoformat() if next_full else None
+            dades["next_new_moon"] = next_new.isoformat() if next_new else None
             existing_data["dades"][0] = dades
             await save_json_to_file(existing_data, self.moon_file)
 
@@ -4174,8 +4180,8 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
                         "moon_angular_diameter": angular_diameter,
                         "lunation": lunation,
                         "lunation_duration": lunation_duration,
-                        "next_full_moon": next_full_moon.isoformat(),
-                        "next_new_moon": next_new_moon.isoformat(),
+                        "next_full_moon": next_full_moon.isoformat() if next_full_moon else None,
+                        "next_new_moon": next_new_moon.isoformat() if next_new_moon else None,
                         "moonrise": moonrise_final.isoformat() if moonrise_final else None,
                         "moonset": moonset_final.isoformat() if moonset_final else None,
                     }
