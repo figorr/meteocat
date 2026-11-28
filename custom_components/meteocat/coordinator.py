@@ -27,6 +27,7 @@ from solarmoonpy.moon import (
     get_lunation_duration
 )
 from solarmoonpy.location import Location, LocationInfo
+from solarmoonpy.sun import subsolar_point
 
 from meteocatpy.data import MeteocatStationData
 from meteocatpy.uvi import MeteocatUviData
@@ -3635,6 +3636,7 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
             # CONSTRUIR DADES
             next_sunrise = next_event("sunrise")
             next_sunset = next_event("sunset")
+            subsolar = subsolar_point(now)
             dades_dict = {
                 "dawn_civil": dawn_civil.isoformat() if dawn_civil else None,
                 "dawn_nautical": dawn_nautical.isoformat() if dawn_nautical else None,
@@ -3655,6 +3657,10 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                 "tomorrow": _serialize_sun_events(events_tomorrow),
                 "next_sunrise": next_sunrise.isoformat() if next_sunrise else None,
                 "next_sunset": next_sunset.isoformat() if next_sunset else None,
+                "latitude": self.latitude,
+                "longitude": self.longitude,
+                "subsolar_latitude": subsolar["latitude"],
+                "subsolar_longitude": subsolar["longitude"],
             }
 
             # AÑADIR POSICIÓN SOLAR
@@ -3736,6 +3742,8 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
         """
         self.town_id = entry_data["town_id"]
         self.timezone_str = hass.config.time_zone or "Europe/Madrid"
+        self.latitude = entry_data.get("latitude")
+        self.longitude = entry_data.get("longitude")
 
         # Ruta persistente en /config/meteocat_files/files
         files_folder = get_storage_dir(hass, "files")
@@ -3816,6 +3824,10 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
                 "tomorrow": dades.get("tomorrow"),
                 "next_sunrise": dades.get("next_sunrise"),
                 "next_sunset": dades.get("next_sunset"),
+                "latitude": dades.get("latitude"),
+                "longitude": dades.get("longitude"),
+                "subsolar_latitude": dades.get("subsolar_latitude"),
+                "subsolar_longitude": dades.get("subsolar_longitude"),
                 "sun_elevation": dades.get("sun_elevation"),
                 "sun_azimuth": dades.get("sun_azimuth"),
                 "sun_horizon_position": dades.get("sun_horizon_position"),
@@ -3854,6 +3866,10 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
             "tomorrow": None,
             "next_sunrise": None,
             "next_sunset": None,
+            "latitude": self.latitude,
+            "longitude": self.longitude,
+            "subsolar_latitude": None,
+            "subsolar_longitude": None,
             "sun_elevation": None,
             "sun_azimuth": None,
             "sun_horizon_position": None,

@@ -2698,6 +2698,10 @@ class MeteocatSunPositionSensor(CoordinatorEntity[MeteocatSunFileCoordinator], S
             if key in data:
                 attrs[key] = data[key]
 
+        for key in ("latitude", "longitude", "subsolar_latitude", "subsolar_longitude"):
+            if key in data:
+                attrs[key] = data[key]
+
         attrs["last_updated"] = data.get("sun_position_updated")
 
         return attrs
