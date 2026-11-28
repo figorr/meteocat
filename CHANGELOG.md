@@ -1,3 +1,21 @@
+# [4.6.0](https://github.com/figorr/meteocat/compare/v4.5.0...v4.6.0) (2026-11-28)
+
+
+### Bug Fixes
+
+* align alert period selection with UTC windows ([f305f37](https://github.com/figorr/meteocat/commit/f305f37cc1e33859e952c47ce719d5e31ece7026))
+* assign moon events to the local calendar day ([97ed69f](https://github.com/figorr/meteocat/commit/97ed69fe5359db9a28c89d0d4b370efe42483d06))
+* clean orphaned station assets on entry removal ([e19c4bd](https://github.com/figorr/meteocat/commit/e19c4bda1b11fd73f9b640de5b356fec0fec788a))
+* correct status sensor debug formatting ([2d2c113](https://github.com/figorr/meteocat/commit/2d2c113a8f2230f5c76078657befd967cc0c0b6d))
+* handle local midnight, UVI hours and UTC offsets ([c9ec799](https://github.com/figorr/meteocat/commit/c9ec799efbda1c5032a23fef8acf6db341795b5a))
+* keep cross-midnight alert periods active ([cc6a06f](https://github.com/figorr/meteocat/commit/cc6a06f92f582fd7760fb481f6b5ffd87253d8ce))
+* keep the public alert cache during the local midnight window ([b7f12e8](https://github.com/figorr/meteocat/commit/b7f12e86b0562a10e1ff8439432ff12712bfa544))
+
+
+### Features
+
+* add municipality search to config flow ([ea696b9](https://github.com/figorr/meteocat/commit/ea696b91d11a295da856a87101caf528cc19ffba))
+
 # [4.5.0](https://github.com/figorr/meteocat/compare/v4.4.0...v4.5.0) (2026-11-21)
 
 
