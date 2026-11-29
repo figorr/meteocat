@@ -17,14 +17,17 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from solarmoonpy.moon import (
     moon_phase,
     moon_day,
+    moon_rise_set_local,
     illuminated_percentage,
     moon_distance,
     moon_angular_diameter,
     lunation_number,
+    next_moon_phase,
     get_moon_phase_name,
     get_lunation_duration
 )
 from solarmoonpy.location import Location, LocationInfo
+from solarmoonpy.sun import subsolar_point
 
 from meteocatpy.data import MeteocatStationData
 from meteocatpy.uvi import MeteocatUviData
@@ -46,7 +49,6 @@ from .reminder import async_cancel_api_key_reminder
 from .helpers import (
     CacheFile,
     async_migrate_legacy_quotes,
-    get_moon_rise_set_local,
     get_quotes_file,
     get_quotes_lock,
     get_storage_dir,
@@ -120,6 +122,90 @@ DEFAULT_MOON_FILE_UPDATE_INTERVAL = timedelta(seconds=30)
 
 # Definir la zona horaria local
 TIMEZONE = ZoneInfo("Europe/Madrid")
+
+SUN_EVENT_KEYS = (
+    "dawn_astronomical",
+    "dawn_nautical",
+    "dawn_civil",
+    "blue_hour_morning_end",
+    "sunrise",
+    "golden_hour_morning_end",
+    "noon",
+    "golden_hour_evening_start",
+    "sunset",
+    "blue_hour_evening_start",
+    "dusk_civil",
+    "dusk_nautical",
+    "dusk_astronomical",
+    "midnight",
+)
+
+
+def _next_moon_phase_dates(
+    today: date, tz: ZoneInfo
+) -> tuple[date | None, date | None, date | None, date | None]:
+    """Return the next full, new, first-quarter and last-quarter dates."""
+    try:
+        next_new = next_moon_phase(today, 0.0).astimezone(tz)
+        next_first_quarter = next_moon_phase(today, 90.0).astimezone(tz)
+        next_full = next_moon_phase(today, 180.0).astimezone(tz)
+        next_last_quarter = next_moon_phase(today, 270.0).astimezone(tz)
+        return (
+            next_full.date(),
+            next_new.date(),
+            next_first_quarter.date(),
+            next_last_quarter.date(),
+        )
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("Could not calculate the next moon phases: %s", err)
+        return None, None, None, None
+
+
+def _current_moon_cycle(
+    latitude: float, longitude: float, now: datetime, tz: ZoneInfo
+) -> tuple[datetime | None, datetime | None]:
+    """Return the moon rise/set pair that contains or follows the current time."""
+    try:
+        rises: list[datetime] = []
+        settings: list[datetime] = []
+        for offset in (-1, 0, 1, 2):
+            rise, set_ = moon_rise_set_local(
+                latitude, longitude, now.date() + timedelta(days=offset), tz
+            )
+            if rise:
+                rises.append(rise)
+            if set_:
+                settings.append(set_)
+        rises.sort()
+        settings.sort()
+
+        cycles: list[tuple[datetime, datetime]] = []
+        for rise in rises:
+            following = next((moment for moment in settings if moment > rise), None)
+            if following:
+                cycles.append((rise, following))
+
+        for rise, set_ in cycles:
+            if rise <= now < set_:
+                return rise, set_
+
+        upcoming = [(rise, set_) for rise, set_ in cycles if rise > now]
+        if upcoming:
+            return upcoming[0]
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("Could not calculate the current moon cycle: %s", err)
+    return None, None
+
+
+def _serialize_sun_events(events: dict) -> dict:
+    """Serialize the datetime values of a sun_events mapping."""
+    return {
+        key: events[key].isoformat()
+        if isinstance(events[key], datetime)
+        else events[key]
+        for key in (*SUN_EVENT_KEYS, "daylight_duration")
+        if key in events
+    }
 
 
 def _parse_required_datetime(value: str) -> datetime:
@@ -3332,12 +3418,7 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
         def get_expected_sun_data():
             """Selecciona si usar los eventos de hoy o mañana según la hora actual."""
             expected = {}
-            events = [
-                "dawn_astronomical", "dawn_nautical", "dawn_civil",
-                "sunrise", "noon", "sunset",
-                "dusk_civil", "dusk_nautical", "dusk_astronomical",
-                "midnight"
-            ]
+            events = SUN_EVENT_KEYS
             for event in events:
                 event_time = events_today.get(event)
                 if event_time and now >= event_time:
@@ -3364,6 +3445,19 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
             return result
 
         dades = existing_data["dades"][0]
+        expected_today_keys = set(SUN_EVENT_KEYS) | {"daylight_duration"}
+        missing_new_fields = (
+            any(
+                key not in dades
+                for key in ("today", "tomorrow", "next_sunrise", "next_sunset")
+            )
+            or any(
+                key not in dades
+                for key in ("latitude", "longitude", "subsolar_latitude", "subsolar_longitude", "today_positions")
+            )
+            or set(dades.get("today") or {}) != expected_today_keys
+            or set(dades.get("tomorrow") or {}) != expected_today_keys
+        )
 
         try:
             saved = {k: (datetime.fromisoformat(v) if k != "daylight_duration" else v)
@@ -3453,7 +3547,7 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
             position_needs_update = True
 
         # === 8️⃣ Si nada cambió, no se actualiza ===
-        if not changed_events and not position_needs_update:
+        if not changed_events and not position_needs_update and not missing_new_fields:
             _LOGGER.debug("☀️ Datos solares actuales coinciden con lo esperado. No se actualiza.")
             self._force_update = False
             return existing_data
@@ -3488,9 +3582,13 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
         dawn_civil: Optional[datetime] = None,
         dawn_nautical: Optional[datetime] = None,
         dawn_astronomical: Optional[datetime] = None,
+        blue_hour_morning_end: Optional[datetime] = None,
         sunrise: Optional[datetime] = None,
+        golden_hour_morning_end: Optional[datetime] = None,
         noon: Optional[datetime] = None,
+        golden_hour_evening_start: Optional[datetime] = None,
         sunset: Optional[datetime] = None,
+        blue_hour_evening_start: Optional[datetime] = None,
         dusk_civil: Optional[datetime] = None,
         dusk_nautical: Optional[datetime] = None,
         dusk_astronomical: Optional[datetime] = None,
@@ -3501,8 +3599,19 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
     ) -> dict:
         """Guarda los datos solares pasados, usando valores existentes si no se proporcionan."""
         try:
-            now = datetime.now(tz=ZoneInfo(self.timezone_str))
+            now = now or datetime.now(tz=ZoneInfo(self.timezone_str))
             today = now.date()
+            events_today = self.location.sun_events(date=today, local=True)
+            events_tomorrow = self.location.sun_events(
+                date=today + timedelta(days=1), local=True
+            )
+
+            def next_event(key: str) -> datetime | None:
+                for events in (events_today, events_tomorrow):
+                    value = events.get(key)
+                    if value and value > now:
+                        return value
+                return events_tomorrow.get(key)
 
             # Cargar datos existentes para preservar valores no cambiados
             existing_data = await load_json_from_file(self.sun_file) or {}
@@ -3514,9 +3623,13 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                     "dawn_civil": datetime.fromisoformat(existing_dades["dawn_civil"]) if existing_dades.get("dawn_civil") else None,
                     "dawn_nautical": datetime.fromisoformat(existing_dades["dawn_nautical"]) if existing_dades.get("dawn_nautical") else None,
                     "dawn_astronomical": datetime.fromisoformat(existing_dades["dawn_astronomical"]) if existing_dades.get("dawn_astronomical") else None,
+                    "blue_hour_morning_end": datetime.fromisoformat(existing_dades["blue_hour_morning_end"]) if existing_dades.get("blue_hour_morning_end") else None,
                     "sunrise": datetime.fromisoformat(existing_dades["sunrise"]) if existing_dades.get("sunrise") else None,
+                    "golden_hour_morning_end": datetime.fromisoformat(existing_dades["golden_hour_morning_end"]) if existing_dades.get("golden_hour_morning_end") else None,
                     "noon": datetime.fromisoformat(existing_dades["noon"]) if existing_dades.get("noon") else None,
+                    "golden_hour_evening_start": datetime.fromisoformat(existing_dades["golden_hour_evening_start"]) if existing_dades.get("golden_hour_evening_start") else None,
                     "sunset": datetime.fromisoformat(existing_dades["sunset"]) if existing_dades.get("sunset") else None,
+                    "blue_hour_evening_start": datetime.fromisoformat(existing_dades["blue_hour_evening_start"]) if existing_dades.get("blue_hour_evening_start") else None,
                     "dusk_civil": datetime.fromisoformat(existing_dades["dusk_civil"]) if existing_dades.get("dusk_civil") else None,
                     "dusk_nautical": datetime.fromisoformat(existing_dades["dusk_nautical"]) if existing_dades.get("dusk_nautical") else None,
                     "dusk_astronomical": datetime.fromisoformat(existing_dades["dusk_astronomical"]) if existing_dades.get("dusk_astronomical") else None,
@@ -3528,14 +3641,18 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                 saved = {}
 
             # Si no se proporcionan valores, usar los existentes o calcularlos
-            if not any([dawn_civil, dawn_nautical, dawn_astronomical, sunrise, noon, sunset, dusk_civil, dusk_nautical, dusk_astronomical, midnight]):
+            if not any([dawn_civil, dawn_nautical, dawn_astronomical, blue_hour_morning_end, sunrise, golden_hour_morning_end, noon, golden_hour_evening_start, sunset, blue_hour_evening_start, dusk_civil, dusk_nautical, dusk_astronomical, midnight]):
                 events = self.location.sun_events(date=today, local=True)
                 dawn_civil = events["dawn_civil"]
                 dawn_nautical = events["dawn_nautical"]
                 dawn_astronomical = events["dawn_astronomical"]
+                blue_hour_morning_end = events["blue_hour_morning_end"]
                 sunrise = events["sunrise"]
+                golden_hour_morning_end = events["golden_hour_morning_end"]
                 noon = events["noon"]
+                golden_hour_evening_start = events["golden_hour_evening_start"]
                 sunset = events["sunset"]
+                blue_hour_evening_start = events["blue_hour_evening_start"]
                 dusk_civil = events["dusk_civil"]
                 dusk_nautical = events["dusk_nautical"]
                 dusk_astronomical = events["dusk_astronomical"]
@@ -3546,9 +3663,13 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                 dawn_civil = dawn_civil if dawn_civil is not None else saved.get("dawn_civil")
                 dawn_nautical = dawn_nautical if dawn_nautical is not None else saved.get("dawn_nautical")
                 dawn_astronomical = dawn_astronomical if dawn_astronomical is not None else saved.get("dawn_astronomical")
+                blue_hour_morning_end = blue_hour_morning_end if blue_hour_morning_end is not None else saved.get("blue_hour_morning_end")
                 sunrise = sunrise if sunrise is not None else saved.get("sunrise")
+                golden_hour_morning_end = golden_hour_morning_end if golden_hour_morning_end is not None else saved.get("golden_hour_morning_end")
                 noon = noon if noon is not None else saved.get("noon")
+                golden_hour_evening_start = golden_hour_evening_start if golden_hour_evening_start is not None else saved.get("golden_hour_evening_start")
                 sunset = sunset if sunset is not None else saved.get("sunset")
+                blue_hour_evening_start = blue_hour_evening_start if blue_hour_evening_start is not None else saved.get("blue_hour_evening_start")
                 dusk_civil = dusk_civil if dusk_civil is not None else saved.get("dusk_civil")
                 dusk_nautical = dusk_nautical if dusk_nautical is not None else saved.get("dusk_nautical")
                 dusk_astronomical = dusk_astronomical if dusk_astronomical is not None else saved.get("dusk_astronomical")
@@ -3560,18 +3681,47 @@ class MeteocatSunCoordinator(DataUpdateCoordinator):
                     daylight_duration = (sunset - sunrise).total_seconds() / 3600 if sunrise and sunset else None
 
             # CONSTRUIR DADES
+            next_sunrise = next_event("sunrise")
+            next_sunset = next_event("sunset")
+            subsolar = subsolar_point(now)
+            day_start = datetime.combine(today, time(0, 0), tzinfo=ZoneInfo(self.timezone_str))
+            today_positions = []
+            for minute in range(0, 1440, 15):
+                moment = day_start + timedelta(minutes=minute)
+                pos = self.location.sun_position(dt=moment, local=True)
+                sub = subsolar_point(moment)
+                today_positions.append([
+                    minute,
+                    round(pos["elevation"], 1),
+                    round(pos["azimuth"], 1),
+                    sub["latitude"],
+                    sub["longitude"],
+                ])
             dades_dict = {
                 "dawn_civil": dawn_civil.isoformat() if dawn_civil else None,
                 "dawn_nautical": dawn_nautical.isoformat() if dawn_nautical else None,
                 "dawn_astronomical": dawn_astronomical.isoformat() if dawn_astronomical else None,
+                "blue_hour_morning_end": blue_hour_morning_end.isoformat() if blue_hour_morning_end else None,
                 "sunrise": sunrise.isoformat() if sunrise else None,
+                "golden_hour_morning_end": golden_hour_morning_end.isoformat() if golden_hour_morning_end else None,
                 "noon": noon.isoformat() if noon else None,
+                "golden_hour_evening_start": golden_hour_evening_start.isoformat() if golden_hour_evening_start else None,
                 "sunset": sunset.isoformat() if sunset else None,
+                "blue_hour_evening_start": blue_hour_evening_start.isoformat() if blue_hour_evening_start else None,
                 "dusk_civil": dusk_civil.isoformat() if dusk_civil else None,
                 "dusk_nautical": dusk_nautical.isoformat() if dusk_nautical else None,
                 "dusk_astronomical": dusk_astronomical.isoformat() if dusk_astronomical else None,
                 "midnight": midnight.isoformat() if midnight else None,
                 "daylight_duration": daylight_duration,
+                "today": _serialize_sun_events(events_today),
+                "tomorrow": _serialize_sun_events(events_tomorrow),
+                "next_sunrise": next_sunrise.isoformat() if next_sunrise else None,
+                "next_sunset": next_sunset.isoformat() if next_sunset else None,
+                "latitude": self.latitude,
+                "longitude": self.longitude,
+                "subsolar_latitude": subsolar["latitude"],
+                "subsolar_longitude": subsolar["longitude"],
+                "today_positions": today_positions,
             }
 
             # AÑADIR POSICIÓN SOLAR
@@ -3653,6 +3803,8 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
         """
         self.town_id = entry_data["town_id"]
         self.timezone_str = hass.config.time_zone or "Europe/Madrid"
+        self.latitude = entry_data.get("latitude")
+        self.longitude = entry_data.get("longitude")
 
         # Ruta persistente en /config/meteocat_files/files
         files_folder = get_storage_dir(hass, "files")
@@ -3717,14 +3869,27 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
                 "dawn_civil": dades.get("dawn_civil"),
                 "dawn_nautical": dades.get("dawn_nautical"),
                 "dawn_astronomical": dawn_astro_str,
+                "blue_hour_morning_end": dades.get("blue_hour_morning_end"),
                 "sunrise": dades.get("sunrise"),
+                "golden_hour_morning_end": dades.get("golden_hour_morning_end"),
                 "noon": dades.get("noon"),
+                "golden_hour_evening_start": dades.get("golden_hour_evening_start"),
                 "sunset": dades.get("sunset"),
+                "blue_hour_evening_start": dades.get("blue_hour_evening_start"),
                 "dusk_civil": dades.get("dusk_civil"),
                 "dusk_nautical": dades.get("dusk_nautical"),
                 "dusk_astronomical": dades.get("dusk_astronomical"),
                 "midnight": dades.get("midnight"),
                 "daylight_duration": dades.get("daylight_duration"),
+                "today": dades.get("today"),
+                "tomorrow": dades.get("tomorrow"),
+                "next_sunrise": dades.get("next_sunrise"),
+                "next_sunset": dades.get("next_sunset"),
+                "latitude": dades.get("latitude"),
+                "longitude": dades.get("longitude"),
+                "subsolar_latitude": dades.get("subsolar_latitude"),
+                "subsolar_longitude": dades.get("subsolar_longitude"),
+                "today_positions": dades.get("today_positions"),
                 "sun_elevation": dades.get("sun_elevation"),
                 "sun_azimuth": dades.get("sun_azimuth"),
                 "sun_horizon_position": dades.get("sun_horizon_position"),
@@ -3744,17 +3909,30 @@ class MeteocatSunFileCoordinator(BaseFileCoordinator):
         now = datetime.now(ZoneInfo(self.timezone_str)).isoformat()
         return {
             "actualizado": now,
-            "sunrise": None,
-            "sunset": None,
-            "noon": None,
             "dawn_civil": None,
-            "dusk_civil": None,
             "dawn_nautical": None,
-            "dusk_nautical": None,
             "dawn_astronomical": None,
+            "blue_hour_morning_end": None,
+            "sunrise": None,
+            "golden_hour_morning_end": None,
+            "noon": None,
+            "golden_hour_evening_start": None,
+            "sunset": None,
+            "blue_hour_evening_start": None,
+            "dusk_civil": None,
+            "dusk_nautical": None,
             "dusk_astronomical": None,
             "midnight": None,
             "daylight_duration": None,
+            "today": None,
+            "tomorrow": None,
+            "next_sunrise": None,
+            "next_sunset": None,
+            "latitude": self.latitude,
+            "longitude": self.longitude,
+            "subsolar_latitude": None,
+            "subsolar_longitude": None,
+            "today_positions": None,
             "sun_elevation": None,
             "sun_azimuth": None,
             "sun_horizon_position": None,
@@ -3834,6 +4012,26 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
             return result
 
         dades = existing_data["dades"][0]
+        if any(
+            key not in dades
+            for key in (
+                "next_full_moon",
+                "next_new_moon",
+                "next_first_quarter",
+                "next_last_quarter",
+            )
+        ):
+            next_full, next_new, next_first, next_last = _next_moon_phase_dates(
+                now.date(), ZoneInfo(self.timezone_str)
+            )
+            dades = dict(dades)
+            dades["next_full_moon"] = next_full.isoformat() if next_full else None
+            dades["next_new_moon"] = next_new.isoformat() if next_new else None
+            dades["next_first_quarter"] = next_first.isoformat() if next_first else None
+            dades["next_last_quarter"] = next_last.isoformat() if next_last else None
+            existing_data["dades"][0] = dades
+            await save_json_to_file(existing_data, self.moon_file)
+
         last_lunar_update_date_str = existing_data["actualitzat"].get("last_lunar_update_date")
         last_lunar_update_date = (
             datetime.fromisoformat(f"{last_lunar_update_date_str}T00:00:00").date()
@@ -3951,6 +4149,7 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
             today = now.date()
             next_day = today + timedelta(days=1)
             next_next_day = today + timedelta(days=2)
+            next_full_moon, next_new_moon, next_first_quarter, next_last_quarter = _next_moon_phase_dates(today, tz)
 
             _LOGGER.debug("🌙 Calculando nuevos datos (update_type=%s)...", update_type)
 
@@ -3979,9 +4178,9 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
                 # Si faltan moonrise o moonset, calcular de fallback
                 if moonrise_final is None or moonset_final is None:
                     _LOGGER.debug("🌙 Falta algún evento lunar, calculando de fallback.")
-                    moonrise_today, moonset_today = get_moon_rise_set_local(self.latitude, self.longitude, today, tz)
-                    moonrise_tomorrow, moonset_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_day, tz)
-                    moonrise_next_tomorrow, moonset_next_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_next_day, tz)
+                    moonrise_today, moonset_today = moon_rise_set_local(self.latitude, self.longitude, today, tz)
+                    moonrise_tomorrow, moonset_tomorrow = moon_rise_set_local(self.latitude, self.longitude, next_day, tz)
+                    moonrise_next_tomorrow, moonset_next_tomorrow = moon_rise_set_local(self.latitude, self.longitude, next_next_day, tz)
 
                     # Convertir a zona local
                     events = {
@@ -4011,9 +4210,9 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
 
             else:
                 # Calcular eventos lunares
-                moonrise_today, moonset_today = get_moon_rise_set_local(self.latitude, self.longitude, today, tz)
-                moonrise_tomorrow, moonset_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_day, tz)
-                moonrise_next_tomorrow, moonset_next_tomorrow = get_moon_rise_set_local(self.latitude, self.longitude, next_next_day, tz)
+                moonrise_today, moonset_today = moon_rise_set_local(self.latitude, self.longitude, today, tz)
+                moonrise_tomorrow, moonset_tomorrow = moon_rise_set_local(self.latitude, self.longitude, next_day, tz)
+                moonrise_next_tomorrow, moonset_next_tomorrow = moon_rise_set_local(self.latitude, self.longitude, next_next_day, tz)
 
                 # Convertir a zona local
                 events = {
@@ -4094,6 +4293,10 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
                         "moon_angular_diameter": angular_diameter,
                         "lunation": lunation,
                         "lunation_duration": lunation_duration,
+                        "next_full_moon": next_full_moon.isoformat() if next_full_moon else None,
+                        "next_new_moon": next_new_moon.isoformat() if next_new_moon else None,
+                        "next_first_quarter": next_first_quarter.isoformat() if next_first_quarter else None,
+                        "next_last_quarter": next_last_quarter.isoformat() if next_last_quarter else None,
                         "moonrise": moonrise_final.isoformat() if moonrise_final else None,
                         "moonset": moonset_final.isoformat() if moonset_final else None,
                     }
@@ -4155,6 +4358,8 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
     def __init__(self, hass: HomeAssistant, entry_data: dict):
         self.town_id = entry_data["town_id"]
         self.timezone_str = hass.config.time_zone or "Europe/Madrid"
+        self.latitude = entry_data.get("latitude")
+        self.longitude = entry_data.get("longitude")
 
         files_folder = get_storage_dir(hass, "files")
         self.moon_file = files_folder / f"moon_{self.town_id.lower()}_data.json"
@@ -4187,8 +4392,14 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
                 "moon_angular_diameter": None,
                 "lunation": None,
                 "lunation_duration": None,
+                "next_full_moon": None,
+                "next_new_moon": None,
+                "next_first_quarter": None,
+                "next_last_quarter": None,
                 "moonrise": None,
                 "moonset": None,
+                "moonrise_current": None,
+                "moonset_current": None,
             }
 
         dades = existing_data["dades"][0]
@@ -4203,6 +4414,11 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
             else datetime.now(ZoneInfo(self.timezone_str))
         )
 
+        tz = ZoneInfo(self.timezone_str)
+        moonrise_current, moonset_current = _current_moon_cycle(
+            self.latitude, self.longitude, datetime.now(tz), tz
+        )
+
         # Simplemente devolvemos los datos cargados, aunque estén desfasados
         return {
             "actualizado": update_date.isoformat(),
@@ -4215,6 +4431,12 @@ class MeteocatMoonFileCoordinator(BaseFileCoordinator):
             "moon_angular_diameter": dades.get("moon_angular_diameter"),
             "lunation": dades.get("lunation"),
             "lunation_duration": dades.get("lunation_duration"),
+            "next_full_moon": dades.get("next_full_moon"),
+            "next_new_moon": dades.get("next_new_moon"),
+            "next_first_quarter": dades.get("next_first_quarter"),
+            "next_last_quarter": dades.get("next_last_quarter"),
             "moonrise": moonrise_str,
             "moonset": moonset_str,
+            "moonrise_current": moonrise_current.isoformat() if moonrise_current else None,
+            "moonset_current": moonset_current.isoformat() if moonset_current else None,
         }

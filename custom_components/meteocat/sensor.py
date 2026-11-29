@@ -2677,9 +2677,13 @@ class MeteocatSunPositionSensor(CoordinatorEntity[MeteocatSunFileCoordinator], S
             "dawn_astronomical",
             "dawn_nautical",
             "dawn_civil",
+            "blue_hour_morning_end",
             "sunrise",
+            "golden_hour_morning_end",
             "noon",
+            "golden_hour_evening_start",
             "sunset",
+            "blue_hour_evening_start",
             "dusk_civil",
             "dusk_nautical",
             "dusk_astronomical",
@@ -2689,7 +2693,15 @@ class MeteocatSunPositionSensor(CoordinatorEntity[MeteocatSunFileCoordinator], S
         for key in event_keys:
             if key in data:
                 attrs[key] = data[key]
-        
+
+        for key in ("today", "tomorrow", "next_sunrise", "next_sunset"):
+            if key in data:
+                attrs[key] = data[key]
+
+        for key in ("latitude", "longitude", "subsolar_latitude", "subsolar_longitude", "today_positions"):
+            if key in data:
+                attrs[key] = data[key]
+
         attrs["last_updated"] = data.get("sun_position_updated")
 
         return attrs
@@ -2891,6 +2903,12 @@ class MeteocatMoonSensor(CoordinatorEntity[MeteocatMoonFileCoordinator], SensorE
         attributes["moon_angular_diameter"] = self.coordinator.data.get("moon_angular_diameter")
         attributes["lunation"] = self.coordinator.data.get("lunation")
         attributes["lunation_duration"] = self.coordinator.data.get("lunation_duration")
+        attributes["next_full_moon"] = self.coordinator.data.get("next_full_moon")
+        attributes["next_new_moon"] = self.coordinator.data.get("next_new_moon")
+        attributes["next_first_quarter"] = self.coordinator.data.get("next_first_quarter")
+        attributes["next_last_quarter"] = self.coordinator.data.get("next_last_quarter")
+        attributes["moonrise_current"] = self.coordinator.data.get("moonrise_current")
+        attributes["moonset_current"] = self.coordinator.data.get("moonset_current")
         attributes["last_updated"] = self.coordinator.data.get("last_lunar_update_date")
         return attributes
 

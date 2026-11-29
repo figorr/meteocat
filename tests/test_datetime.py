@@ -6,11 +6,12 @@ import custom_components.meteocat.coordinator as coordinator_module
 from custom_components.meteocat.coordinator import (
     MeteocatConditionCoordinator,
     MeteocatUviFileCoordinator,
+    _current_moon_cycle,
+    _next_moon_phase_dates,
+    _serialize_sun_events,
 )
-from custom_components.meteocat.helpers import (
-    get_moon_rise_set_local,
-    parse_api_datetime,
-)
+from custom_components.meteocat.helpers import parse_api_datetime
+from solarmoonpy.moon import moon_rise_set_local
 
 TIMEZONE = coordinator_module.TIMEZONE
 
@@ -169,7 +170,56 @@ def test_moon_events_are_grouped_by_local_date():
     """A moonrise just after local midnight belongs to the new local day."""
     local_date = date(2026, 1, 10)
 
-    rise, _ = get_moon_rise_set_local(41.3851, 2.1734, local_date, TIMEZONE)
+    rise, _ = moon_rise_set_local(41.3851, 2.1734, local_date, TIMEZONE)
 
     assert rise is not None
     assert rise.astimezone(TIMEZONE).date() == local_date
+
+
+def test_next_moon_phase_dates():
+    """Next full/new and quarter dates are returned in the local timezone."""
+    next_full, next_new, next_first, next_last = _next_moon_phase_dates(
+        date(2026, 11, 28), TIMEZONE
+    )
+
+    assert next_full == date(2026, 12, 24)
+    assert next_new == date(2026, 12, 8)
+    assert next_first == date(2026, 12, 17)
+    assert next_last == date(2026, 12, 30)
+
+
+def test_current_moon_cycle_keeps_the_active_cross_midnight_pair():
+    """A moonrise at 21:39 pairs with the next day's 12:30 moonset."""
+    now = datetime(2026, 11, 28, 21, 45, tzinfo=TIMEZONE)
+
+    rise, set_ = _current_moon_cycle(41.38197, 1.93564, now, TIMEZONE)
+
+    assert rise is not None and set_ is not None
+    assert rise.astimezone(TIMEZONE).strftime("%d/%m %H:%M") == "28/11 21:39"
+    assert set_.astimezone(TIMEZONE).strftime("%d/%m %H:%M") == "29/11 12:30"
+    assert rise < now < set_
+
+
+def test_current_moon_cycle_detects_visible_and_upcoming_moons():
+    """The helper returns the active cycle or the next one when the moon is down."""
+    visible_now = datetime(2026, 11, 28, 3, 0, tzinfo=TIMEZONE)
+    rise, set_ = _current_moon_cycle(41.38197, 1.93564, visible_now, TIMEZONE)
+    assert rise < visible_now < set_
+
+    below_now = datetime(2026, 11, 28, 18, 0, tzinfo=TIMEZONE)
+    rise, set_ = _current_moon_cycle(41.38197, 1.93564, below_now, TIMEZONE)
+    assert rise > below_now
+    assert set_ > rise
+
+
+def test_serialize_sun_events():
+    """Sun event datetime values become ISO strings; numeric values stay."""
+    events = {
+        "sunrise": datetime(2026, 11, 28, 7, 55, tzinfo=TIMEZONE),
+        "daylight_duration": 9.48,
+    }
+
+    result = _serialize_sun_events(events)
+
+    assert result["sunrise"] == "2026-11-28T07:55:00+01:00"
+    assert result["daylight_duration"] == 9.48

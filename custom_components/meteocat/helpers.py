@@ -3,13 +3,12 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import UTC, datetime, tzinfo
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from solarmoonpy.location import Location
-from solarmoonpy.moon import moon_rise_set
 
 from .cache import CacheFile, get_storage_dir
 from .const import CONF_API_KEY, DOMAIN
@@ -22,7 +21,6 @@ __all__ = [
     "get_quotes_id",
     "get_quotes_lock",
     "get_storage_dir",
-    "get_moon_rise_set_local",
     "get_sun_times",
     "is_night",
     "parse_api_datetime",
@@ -146,31 +144,6 @@ def parse_api_datetime(
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=default_tz)
     return parsed
-
-
-def get_moon_rise_set_local(
-    latitude: float,
-    longitude: float,
-    local_date: date,
-    tz: tzinfo,
-) -> tuple[datetime | None, datetime | None]:
-    """Return moonrise/moonset for a local date, searching surrounding UTC days."""
-    rises: list[datetime] = []
-    sets: list[datetime] = []
-
-    for offset in (-1, 0, 1):
-        rise, set_ = moon_rise_set(
-            latitude, longitude, local_date + timedelta(days=offset)
-        )
-        if rise is not None and rise.astimezone(tz).date() == local_date:
-            rises.append(rise)
-        if set_ is not None and set_.astimezone(tz).date() == local_date:
-            sets.append(set_)
-
-    return (
-        min(rises) if rises else None,
-        min(sets) if sets else None,
-    )
 
 
 # Cálculo de amanecer y atardecer para definir cuando es de noche
