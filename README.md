@@ -300,6 +300,8 @@ To install the card, please follow the instructions from its own repository, [ðŸ
 
 ![Meteocat Card with alerts](images/daily_forecast_3_alerts.png)
 
+![Meteocat Card Astronomy tab](images/astronomy_tab.png)
+
 # Documentation
 
 For more detailed information about:
