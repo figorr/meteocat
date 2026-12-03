@@ -4012,25 +4012,29 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
             return result
 
         dades = existing_data["dades"][0]
-        if any(
-            key not in dades
-            for key in (
-                "next_full_moon",
-                "next_new_moon",
-                "next_first_quarter",
-                "next_last_quarter",
-            )
+
+        # Mantén al día las próximas fases: en cuanto una fase ha ocurrido, el
+        # valor guardado cambia en la siguiente comprobación (≤1 minuto). El
+        # fichero solo se reescribe cuando alguna fecha cambia (~4 veces/mes).
+        next_full, next_new, next_first, next_last = _next_moon_phase_dates(
+            now, ZoneInfo(self.timezone_str)
+        )
+        if all(
+            moment is not None
+            for moment in (next_full, next_new, next_first, next_last)
         ):
-            next_full, next_new, next_first, next_last = _next_moon_phase_dates(
-                now, ZoneInfo(self.timezone_str)
-            )
-            dades = dict(dades)
-            dades["next_full_moon"] = next_full.isoformat() if next_full else None
-            dades["next_new_moon"] = next_new.isoformat() if next_new else None
-            dades["next_first_quarter"] = next_first.isoformat() if next_first else None
-            dades["next_last_quarter"] = next_last.isoformat() if next_last else None
-            existing_data["dades"][0] = dades
-            await save_json_to_file(existing_data, self.moon_file)
+            fresh = {
+                "next_full_moon": next_full.isoformat(),
+                "next_new_moon": next_new.isoformat(),
+                "next_first_quarter": next_first.isoformat(),
+                "next_last_quarter": next_last.isoformat(),
+            }
+            if any(dades.get(key) != value for key, value in fresh.items()):
+                _LOGGER.debug("🌙 Próximas fases actualizadas: %s", fresh)
+                dades = dict(dades)
+                dades.update(fresh)
+                existing_data["dades"][0] = dades
+                await save_json_to_file(existing_data, self.moon_file)
 
         last_lunar_update_date_str = existing_data["actualitzat"].get("last_lunar_update_date")
         last_lunar_update_date = (
