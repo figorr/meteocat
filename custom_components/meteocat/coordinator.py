@@ -142,14 +142,14 @@ SUN_EVENT_KEYS = (
 
 
 def _next_moon_phase_dates(
-    today: date, tz: ZoneInfo
+    now: datetime, tz: ZoneInfo
 ) -> tuple[date | None, date | None, date | None, date | None]:
     """Return the next full, new, first-quarter and last-quarter dates."""
     try:
-        next_new = next_moon_phase(today, 0.0).astimezone(tz)
-        next_first_quarter = next_moon_phase(today, 90.0).astimezone(tz)
-        next_full = next_moon_phase(today, 180.0).astimezone(tz)
-        next_last_quarter = next_moon_phase(today, 270.0).astimezone(tz)
+        next_new = next_moon_phase(now, 0.0).astimezone(tz)
+        next_first_quarter = next_moon_phase(now, 90.0).astimezone(tz)
+        next_full = next_moon_phase(now, 180.0).astimezone(tz)
+        next_last_quarter = next_moon_phase(now, 270.0).astimezone(tz)
         return (
             next_full.date(),
             next_new.date(),
@@ -4022,7 +4022,7 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
             )
         ):
             next_full, next_new, next_first, next_last = _next_moon_phase_dates(
-                now.date(), ZoneInfo(self.timezone_str)
+                now, ZoneInfo(self.timezone_str)
             )
             dades = dict(dades)
             dades["next_full_moon"] = next_full.isoformat() if next_full else None
@@ -4149,7 +4149,7 @@ class MeteocatMoonCoordinator(DataUpdateCoordinator):
             today = now.date()
             next_day = today + timedelta(days=1)
             next_next_day = today + timedelta(days=2)
-            next_full_moon, next_new_moon, next_first_quarter, next_last_quarter = _next_moon_phase_dates(today, tz)
+            next_full_moon, next_new_moon, next_first_quarter, next_last_quarter = _next_moon_phase_dates(now, tz)
 
             _LOGGER.debug("🌙 Calculando nuevos datos (update_type=%s)...", update_type)
 

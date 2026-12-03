@@ -179,11 +179,12 @@ def test_moon_events_are_grouped_by_local_date():
 def test_next_moon_phase_dates():
     """Next full/new and quarter dates are returned in the local timezone."""
     next_full, next_new, next_first, next_last = _next_moon_phase_dates(
-        date(2026, 11, 28), TIMEZONE
+        datetime(2026, 11, 28, 12, 0, tzinfo=TIMEZONE), TIMEZONE
     )
 
     assert next_full == date(2026, 12, 24)
-    assert next_new == date(2026, 12, 8)
+    # New moon is 2026-12-09 01:53 local, not 2026-12-08.
+    assert next_new == date(2026, 12, 9)
     assert next_first == date(2026, 12, 17)
     assert next_last == date(2026, 12, 30)
 
