@@ -97,7 +97,9 @@ jobs:
             git push gitlab "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
           fi
 
-      - name: Create GitLab release
+      - name: Create or update GitLab release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           PROJECT_PATH=$(echo "$GL_REMOTE_URL" | sed -E 's#^https://[^/]+/##; s#\.git$##')
@@ -106,19 +108,31 @@ jobs:
           API="https://gitlab.com/api/v4/projects/${PROJECT_PATH_ENCODED}"
           echo "API=${API}" >> "$GITHUB_ENV"
 
+          github_release=$(curl -sS --fail-with-body \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}") \
+            || { echo "::error::Cannot read the GitHub release ${RELEASE_TAG}"; exit 1; }
+          description=$(echo "$github_release" | jq -r '.body // ""')
+
           status=$(curl -sS -o /tmp/release.json -w '%{http_code}' \
             --header "PRIVATE-TOKEN: ${GL_TOKEN}" \
             "${API}/releases/${RELEASE_TAG}")
 
           if [ "$status" = "200" ]; then
-            echo "Release ${RELEASE_TAG} already exists on GitLab."
+            payload=$(jq -n --arg desc "$description" '{description: $desc}')
+            curl --fail-with-body -sS --request PUT "${API}/releases/${RELEASE_TAG}" \
+              --header "PRIVATE-TOKEN: ${GL_TOKEN}" \
+              --header "Content-Type: application/json" \
+              --data "$payload" >/dev/null
+            echo "Release ${RELEASE_TAG} description updated on GitLab."
           elif [ "$status" = "404" ]; then
-            payload=$(jq -n --arg name "Release ${RELEASE_TAG}" --arg tag "${RELEASE_TAG}" \
-              '{name: $name, tag_name: $tag, description: "Release synchronized from GitHub"}')
+            payload=$(jq -n --arg name "Release ${RELEASE_TAG}" --arg tag "${RELEASE_TAG}" --arg desc "$description" \
+              '{name: $name, tag_name: $tag, description: $desc}')
             curl --fail-with-body -sS --request POST "${API}/releases" \
               --header "PRIVATE-TOKEN: ${GL_TOKEN}" \
               --header "Content-Type: application/json" \
-              --data "$payload"
+              --data "$payload" >/dev/null
             echo "Release ${RELEASE_TAG} created on GitLab."
           else
             echo "::error::Unexpected GitLab API status ${status}"
