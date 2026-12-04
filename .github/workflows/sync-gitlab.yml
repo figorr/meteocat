@@ -65,6 +65,24 @@ jobs:
           fi
           echo "GitLab master is aligned with GitHub master."
 
+      - name: Show GitLab access
+        run: |
+          set -euo pipefail
+          PROJECT_PATH=$(echo "$GL_REMOTE_URL" | sed -E 's#^https://[^/]+/##; s#\.git$##')
+          PROJECT_PATH_ENCODED=$(python3 -c "import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe=''))" "$PROJECT_PATH")
+          echo "Token info:"
+          curl -sS --header "PRIVATE-TOKEN: ${GL_TOKEN}" \
+            "https://gitlab.com/api/v4/personal_access_tokens/self" \
+            | jq '{name: .name, scopes: .scopes, expires_at: .expires_at, active: .active, user_id: .user_id}' || true
+          echo "Project permissions:"
+          curl -sS --header "PRIVATE-TOKEN: ${GL_TOKEN}" \
+            "https://gitlab.com/api/v4/projects/${PROJECT_PATH_ENCODED}" \
+            | jq '{path: .path_with_namespace, default_branch: .default_branch, permissions: .permissions}' || true
+          echo "Protected branches:"
+          curl -sS --header "PRIVATE-TOKEN: ${GL_TOKEN}" \
+            "https://gitlab.com/api/v4/projects/${PROJECT_PATH_ENCODED}/protected_branches" \
+            | jq '[.[] | {name: .name, push_access_levels: .push_access_levels}]' || true
+
       - name: Push master
         run: |
           set -euo pipefail
