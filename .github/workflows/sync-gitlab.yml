@@ -2,106 +2,127 @@ name: Sync to GitLab
 
 on:
   release:
-    types: [published]  # Se dispara al publicarse un release en GitHub
-  workflow_dispatch:    # Permite ejecución manual desde la interfaz
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to sync (for example v4.7.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-to-gitlab
+  cancel-in-progress: false
 
 jobs:
   sync:
     runs-on: ubuntu-latest
+    env:
+      GL_REMOTE_URL: ${{ secrets.GL_REMOTE_URL }}
+      GL_TOKEN: ${{ secrets.GL_TOKEN }}
+      RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
 
     steps:
-      # Paso 1: Checkout completo
-      - name: Checkout repository
+      - name: Checkout master with tags
         uses: actions/checkout@v5
         with:
+          ref: master
           fetch-depth: 0
+          fetch-tags: true
 
-      # Paso 2: Configurar Git
       - name: Configure Git
         run: |
           git config user.name "github-bot"
           git config user.email "bot@github.com"
 
-      # Paso 3: Añadir remoto de GitLab
-      - name: Add GitLab remote
-        env:
-          GL_REMOTE_URL: ${{ secrets.GL_REMOTE_URL }}
-          GL_TOKEN: ${{ secrets.GL_TOKEN }}
+      - name: Validate configuration
         run: |
+          set -euo pipefail
+          [ -n "${GL_REMOTE_URL:-}" ] || { echo "::error::GL_REMOTE_URL secret is empty"; exit 1; }
+          [ -n "${GL_TOKEN:-}" ] || { echo "::error::GL_TOKEN secret is empty"; exit 1; }
+          [ -n "${RELEASE_TAG:-}" ] || { echo "::error::No release tag to sync"; exit 1; }
+          git rev-parse --verify "refs/tags/${RELEASE_TAG}" >/dev/null || { echo "::error::Tag ${RELEASE_TAG} not found in the repository"; exit 1; }
+
+      - name: Add GitLab remote
+        run: |
+          set -euo pipefail
           git remote add gitlab "https://oauth2:${GL_TOKEN}@${GL_REMOTE_URL#https://}"
 
-      # Paso 4: Comprobar divergencias en master
-      - name: Check for diverging commits
+      - name: Check GitLab history
         run: |
-          # Trae todas las ramas del remoto GitLab y crea referencias locales
-          git fetch gitlab +refs/heads/*:refs/remotes/gitlab/*
-      
-          # Comprueba que la rama gitlab/master exista
-          if git show-ref --verify --quiet refs/remotes/gitlab/master; then
-              # Comprueba si GitLab master tiene commits que GitHub no tiene
-              if ! git merge-base --is-ancestor gitlab/master master; then
-                  echo "❌ GitLab master tiene commits que GitHub no tiene. Revisar antes de sincronizar."
-                  exit 1
-              else
-                  echo "GitLab master está alineado con GitHub master ✅"
-              fi
-          else
-              echo "❌ La rama gitlab/master no se pudo encontrar localmente. Abortando."
-              exit 1
+          set -euo pipefail
+          git fetch gitlab "+refs/heads/*:refs/remotes/gitlab/*"
+          if ! git show-ref --verify --quiet refs/remotes/gitlab/master; then
+            echo "::error::gitlab/master not found; refusing to sync"
+            exit 1
           fi
+          if ! git merge-base --is-ancestor refs/remotes/gitlab/master master; then
+            echo "::error::GitLab master has commits that GitHub does not have; refusing to overwrite"
+            exit 1
+          fi
+          echo "GitLab master is aligned with GitHub master."
 
-      # Paso 5: Push de commits y tags a GitLab
-      - name: Push commits and tags to GitLab
+      - name: Push master
         run: |
+          set -euo pipefail
           git push gitlab master
-          git push gitlab --tags
 
-      # Paso 6: Crear release en GitLab si no existe
-      - name: Create GitLab release
-        env:
-          GL_REMOTE_URL: ${{ secrets.GL_REMOTE_URL }}
-          GL_TOKEN: ${{ secrets.GL_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
+      - name: Push release tag
         run: |
-          PROJECT_PATH=$(echo $GL_REMOTE_URL | sed -E 's#https://[^/]+/(.*)\.git#\1#')
-          PROJECT_PATH_ENCODED=$(python3 -c "import urllib.parse; print(urllib.parse.quote('''$PROJECT_PATH''', safe=''))")
-
-          EXISTING=$(curl -s --header "PRIVATE-TOKEN: $GL_TOKEN" "https://gitlab.com/api/v4/projects/$PROJECT_PATH_ENCODED/releases/$RELEASE_TAG")
-
-          if echo "$EXISTING" | grep -q 'tag_name'; then
-            echo "Release ya existe en GitLab: $RELEASE_TAG"
+          set -euo pipefail
+          if git ls-remote --exit-code --tags gitlab "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+            echo "Tag ${RELEASE_TAG} already exists on GitLab; skipping."
           else
-            echo "Creando release en GitLab: $RELEASE_TAG"
-            curl -s --request POST "https://gitlab.com/api/v4/projects/$PROJECT_PATH_ENCODED/releases" \
-              --header "PRIVATE-TOKEN: $GL_TOKEN" \
-              --header "Content-Type: application/json" \
-              --data "{
-                \"name\": \"Release $RELEASE_TAG\",
-                \"tag_name\": \"$RELEASE_TAG\",
-                \"description\": \"Release sincronizado desde GitHub\"
-              }"
+            git push gitlab "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
           fi
 
-      # Paso 7: Subir meteocat.zip como asset al release de GitLab
-      - name: Upload meteocat.zip to GitLab release
-        env:
-          GL_REMOTE_URL: ${{ secrets.GL_REMOTE_URL }}
-          GL_TOKEN: ${{ secrets.GL_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create GitLab release
         run: |
-          PROJECT_PATH=$(echo $GL_REMOTE_URL | sed -E 's#https://[^/]+/(.*)\.git#\1#')
-          PROJECT_PATH_ENCODED=$(python3 -c "import urllib.parse; print(urllib.parse.quote('''$PROJECT_PATH''', safe=''))")
+          set -euo pipefail
+          PROJECT_PATH=$(echo "$GL_REMOTE_URL" | sed -E 's#^https://[^/]+/##; s#\.git$##')
+          [ -n "$PROJECT_PATH" ] || { echo "::error::Cannot parse the GitLab project path"; exit 1; }
+          PROJECT_PATH_ENCODED=$(python3 -c "import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe=''))" "$PROJECT_PATH")
+          API="https://gitlab.com/api/v4/projects/${PROJECT_PATH_ENCODED}"
+          echo "API=${API}" >> "$GITHUB_ENV"
 
+          status=$(curl -sS -o /tmp/release.json -w '%{http_code}' \
+            --header "PRIVATE-TOKEN: ${GL_TOKEN}" \
+            "${API}/releases/${RELEASE_TAG}")
+
+          if [ "$status" = "200" ]; then
+            echo "Release ${RELEASE_TAG} already exists on GitLab."
+          elif [ "$status" = "404" ]; then
+            payload=$(jq -n --arg name "Release ${RELEASE_TAG}" --arg tag "${RELEASE_TAG}" \
+              '{name: $name, tag_name: $tag, description: "Release synchronized from GitHub"}')
+            curl --fail-with-body -sS --request POST "${API}/releases" \
+              --header "PRIVATE-TOKEN: ${GL_TOKEN}" \
+              --header "Content-Type: application/json" \
+              --data "$payload"
+            echo "Release ${RELEASE_TAG} created on GitLab."
+          else
+            echo "::error::Unexpected GitLab API status ${status}"
+            cat /tmp/release.json
+            exit 1
+          fi
+
+      - name: Add meteocat.zip asset link
+        run: |
+          set -euo pipefail
           ASSET_NAME="meteocat.zip"
-          ZIP_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/$RELEASE_TAG/meteocat.zip"
-
-          echo "Subiendo $ASSET_NAME al release de GitLab desde $ZIP_URL"
-          curl --request POST "https://gitlab.com/api/v4/projects/$PROJECT_PATH_ENCODED/releases/$RELEASE_TAG/assets/links" \
-            --header "PRIVATE-TOKEN: $GL_TOKEN" \
-            --header "Content-Type: application/json" \
-            --data "{
-              \"name\": \"$ASSET_NAME\",
-              \"url\": \"$ZIP_URL\"
-            }"
-
+          ZIP_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${ASSET_NAME}"
+          existing=$(curl -sS --header "PRIVATE-TOKEN: ${GL_TOKEN}" \
+            "${API}/releases/${RELEASE_TAG}/assets/links" \
+            | jq -r --arg name "$ASSET_NAME" '.[] | select(.name == $name) | .name')
+          if [ "$existing" = "$ASSET_NAME" ]; then
+            echo "Asset link already exists."
+          else
+            payload=$(jq -n --arg name "$ASSET_NAME" --arg url "$ZIP_URL" '{name: $name, url: $url}')
+            curl --fail-with-body -sS --request POST "${API}/releases/${RELEASE_TAG}/assets/links" \
+              --header "PRIVATE-TOKEN: ${GL_TOKEN}" \
+              --header "Content-Type: application/json" \
+              --data "$payload"
+            echo "Asset link added."
+          fi
