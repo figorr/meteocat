@@ -1,3 +1,23 @@
+# [4.7.0](https://github.com/figorr/meteocat/compare/v4.6.0...v4.7.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* keep moon updates working if phase calculation fails ([ed7ab37](https://github.com/figorr/meteocat/commit/ed7ab3721edaad649c74ef11f0d2df43d702a555))
+* pair the moon cycle across midnight for the card arc ([e342f40](https://github.com/figorr/meteocat/commit/e342f40b179eecb6c2b4a8dfbc74fb67b6c1de75))
+* refresh cached sun data when the globe fields are missing ([0a2d93d](https://github.com/figorr/meteocat/commit/0a2d93dd548646673d862a559707625902a405c1))
+* refresh the next moon phases as soon as they pass ([c3eed74](https://github.com/figorr/meteocat/commit/c3eed740aeb2000710bf40f694a6ac450c33d30a))
+* use the exact next moon phases from solarmoonpy 1.4.2 ([e6df761](https://github.com/figorr/meteocat/commit/e6df761d3026d3c1380a8eb078c27fb3b57adaf2))
+
+
+### Features
+
+* expose 15-minute sun position samples for the slider ([4188118](https://github.com/figorr/meteocat/commit/4188118930b6cf64976903ea879677967e2752f5))
+* expose astronomy events for the card ([36a75ec](https://github.com/figorr/meteocat/commit/36a75ec9b1bd0c32d9ff6a60265daed4250d790a))
+* expose golden and blue hour events ([3d60d87](https://github.com/figorr/meteocat/commit/3d60d877a2895451c29038cff18925ecca38f9d7))
+* expose next first and last quarter moon dates ([50a1ddc](https://github.com/figorr/meteocat/commit/50a1ddc14bf2221334e901f8e9f4679c49ee933b))
+* expose subsolar point and observer coordinates ([d0e6e7b](https://github.com/figorr/meteocat/commit/d0e6e7be43b718c9413bf538743f1bb1043c2cd3))
+
 # [4.6.0](https://github.com/figorr/meteocat/compare/v4.5.0...v4.6.0) (2026-11-28)
 
 
