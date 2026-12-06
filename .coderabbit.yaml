@@ -1,0 +1,68 @@
+language: en-US
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  in_progress_fortune: false
+  sequence_diagrams: false
+  review_status: true
+
+  path_filters:
+    - "!**/__pycache__/**"
+    - "!**/*.pyc"
+    - "!**/.pytest_cache/**"
+    - "!**/.ruff_cache/**"
+    - "!**/*.lock"
+    - "!dist/**"
+    - "!images/**"
+
+  path_instructions:
+    - path: "custom_components/meteocat/**/*.py"
+      instructions: |
+        Home Assistant custom integration. Review against Home Assistant conventions:
+        - All I/O must be async. Never block the event loop: flag `time.sleep`, `requests`, synchronous file or network access inside async functions. Use `await hass.async_add_executor_job()` for blocking calls.
+        - Prefer `DataUpdateCoordinator` and `UpdateFailed` / `ConfigEntryAuthFailed` over broad `except Exception` blocks.
+        - Entities: stable unique IDs, `_attr_has_entity_name = True`, `translation_key`, correct `device_info` and `available`. Do not write `hass.states` directly.
+        - Config/options flows: validate input, set a stable `unique_id`, implement reauth when the API rejects credentials, and avoid I/O in step handlers.
+        - Logging: lazy formatting (`_LOGGER.debug("%s", value)`); never log API keys, coordinates or personal data.
+        - Flag deprecated Home Assistant APIs, blocking work in `__init__`/setup, and cleanup missing in `async_unload_entry`.
+    - path: "custom_components/meteocat/manifest.json"
+      instructions: |
+        - Keep `domain`, `version`, `iot_class`, `codeowners` and `requirements` consistent with `pyproject.toml` and `requirements.test.txt`.
+        - Flag unpinned, unused or duplicated runtime requirements.
+    - path: "custom_components/meteocat/translations/**"
+      instructions: |
+        - Keep `strings.json`, `translations/en.json`, `es.json` and `ca.json` in sync.
+        - Flag missing or extra keys, placeholder mismatches, untranslated strings and invalid JSON.
+    - path: "tests/**"
+      instructions: |
+        - Use pytest and pytest-homeassistant-custom-component fixtures.
+        - No real network or API calls: mock external services and freeze time.
+        - Cover error paths, timezone/DST edges, coordinator failures and unload behaviour.
+    - path: "scripts/**"
+      instructions: |
+        - Maintenance scripts must not contain credentials; read secrets from environment variables.
+        - Flag destructive file operations without validation.
+    - path: ".github/workflows/**"
+      instructions: |
+        - Flag unpinned actions, excessive `permissions`, secret exposure in logs and shell injection in `run` blocks.
+
+  tools:
+    ruff:
+      enabled: true
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    markdownlint:
+      enabled: false
+    pylint:
+      enabled: false
+    flake8:
+      enabled: false
+
+chat:
+  auto_reply: true
