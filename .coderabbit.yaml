@@ -20,13 +20,15 @@ reviews:
   path_instructions:
     - path: "custom_components/meteocat/**/*.py"
       instructions: |
-        Home Assistant custom integration. Review against Home Assistant conventions:
-        - All I/O must be async. Never block the event loop: flag `time.sleep`, `requests`, synchronous file or network access inside async functions. Use `await hass.async_add_executor_job()` for blocking calls.
-        - Prefer `DataUpdateCoordinator` and `UpdateFailed` / `ConfigEntryAuthFailed` over broad `except Exception` blocks.
-        - Entities: stable unique IDs, `_attr_has_entity_name = True`, `translation_key`, correct `device_info` and `available`. Do not write `hass.states` directly.
-        - Config/options flows: validate input, set a stable `unique_id`, implement reauth when the API rejects credentials, and avoid I/O in step handlers.
+        Home Assistant custom integration. Focus on runtime and architectural issues that Ruff cannot detect. Do not repeat formatting, import order, quote style or line-length findings.
+        - Blocking work: flag `time.sleep`, `requests`, `open()`, `subprocess`, `urllib`, `socket` and `os.system` inside async functions or properties. Require `await hass.async_add_executor_job()` or an async library.
+        - Lifecycle: register unsubscribers and listeners with `async_on_remove` (entities) or `entry.async_on_unload` (config entry). Cancel timers and tasks on unload and use `async_unload_platforms` / `async_forward_entry_setups` for platforms.
+        - Entities: stable unique IDs, `_attr_has_entity_name = True`, `translation_key`, `device_info` when the integration creates devices, and correct `available`. Call `async_write_ha_state` only from the event loop, never from executor threads; do not write `hass.states` directly. Suggest `RestoreEntity` only when state restoration is a real requirement.
+        - Config/options flows: use `async_set_unique_id` + `_abort_if_unique_id_configured`, `Selector` for validated input, and `strings.json` keys for aborts and errors. Implement reauth when the API rejects credentials and avoid I/O in step handlers.
+        - Coordinator and errors: prefer `DataUpdateCoordinator` with `UpdateFailed` / `ConfigEntryAuthFailed` over broad `except Exception`.
         - Logging: lazy formatting (`_LOGGER.debug("%s", value)`); never log API keys, coordinates or personal data.
-        - Flag deprecated Home Assistant APIs, blocking work in `__init__`/setup, and cleanup missing in `async_unload_entry`.
+        - Flag deprecated Home Assistant APIs and blocking work in `__init__` or setup.
+        - Do not enforce Home Assistant Core quality-scale rules that do not apply to custom integrations.
     - path: "custom_components/meteocat/manifest.json"
       instructions: |
         - Keep `domain`, `version`, `iot_class`, `codeowners` and `requirements` consistent with `pyproject.toml` and `requirements.test.txt`.
