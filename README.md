@@ -225,8 +225,14 @@ The **Public Alert Feed** diagnostic sensor reports the health of the public SMP
 | `last_http_status` | Last HTTP status received. |
 | `http_statuses` | HTTP statuses for the last three-day query. |
 | `consecutive_failures` | Number of consecutive technical failures. |
-| `alerts` | Number of alerts in the latest feed response. |
+| `alerts` | Number of unique alert episodes in the latest feed, after removing duplicates repeated across the daily files. |
+| `region_id` | Configured comarca identifier. |
+| `region_name` | Configured comarca name. |
+| `alerts_region` | Number of unique feed alerts that affect the configured comarca, including periods that start later. |
+| `alerts_region_meteors` | Number of distinct meteor types among those alerts. |
 | `cache_age_seconds` | Age of the cached public feed. |
+
+The general alert sensor (`sensor.*_alerts`) remains the source for active alerts merged from the API and the public feed, and counts one entry per meteor. `alerts_region` is a raw feed count: it can be higher because it includes future periods and does not merge the API.
 
 ## Changing Units
 
