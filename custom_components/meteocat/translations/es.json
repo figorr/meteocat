@@ -417,7 +417,7 @@
             "name": "Alertas comarca"
           },
           "alerts_region_meteors": {
-            "name": "Tipos alerta (comarca)"
+            "name": "Alertas tipo (comarca)"
           },
           "cache_age_seconds": {
             "name": "Antigüedad de la caché (s)"

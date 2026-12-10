@@ -417,7 +417,7 @@
             "name": "Alertes comarca"
           },
           "alerts_region_meteors": {
-            "name": "Tipus alerta (comarca)"
+            "name": "Alertes tipus (comarca)"
           },
           "cache_age_seconds": {
             "name": "Antiguitat de la memòria cau (s)"

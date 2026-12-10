@@ -417,7 +417,7 @@
             "name": "Region alerts"
           },
           "alerts_region_meteors": {
-            "name": "Alert types (region)"
+            "name": "Region alert types"
           },
           "cache_age_seconds": {
             "name": "Cache age (seconds)"
