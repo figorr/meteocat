@@ -225,7 +225,7 @@ The **Public Alert Feed** diagnostic sensor reports the health of the public SMP
 | `last_http_status` | Last HTTP status received. |
 | `http_statuses` | HTTP statuses for the last three-day query. |
 | `consecutive_failures` | Number of consecutive technical failures. |
-| `alerts` | Number of unique alert episodes in the latest feed, after removing duplicates repeated across the daily files. |
+| `alerts` | Number of unique alert episodes in the latest feed, after removing duplicates repeated across the daily files and keeping the newest emission. |
 | `region_id` | Configured comarca identifier. |
 | `region_name` | Configured comarca name. |
 | `alerts_region` | Number of unique feed alerts that affect the configured comarca, including periods that start later. |
