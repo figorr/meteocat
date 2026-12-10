@@ -1851,6 +1851,38 @@ def get_public_feed_status(hass: HomeAssistant) -> dict:
     return cache.setdefault("status", _default_public_feed_status())
 
 
+def _public_alert_key(alert: dict) -> tuple:
+    """Return a stable key for one alert episode across daily feed files."""
+    meteor_raw = alert.get("meteor")
+    meteor = (
+        meteor_raw.get("nom") if isinstance(meteor_raw, dict) else meteor_raw
+    )
+    meteor = str(meteor or "").strip().lower()
+    periods: set[tuple[str, str, str]] = set()
+    fallback: list[tuple[str, str, str]] = []
+    for aviso in alert.get("avisos") or []:
+        if not isinstance(aviso, dict):
+            continue
+        tipus = str(aviso.get("tipus") or "")
+        fallback.append(
+            (
+                str(aviso.get("dataInici") or ""),
+                str(aviso.get("dataFi") or ""),
+                tipus,
+            )
+        )
+        for evolution in aviso.get("evolucions") or []:
+            if not isinstance(evolution, dict):
+                continue
+            day = str(evolution.get("dia") or "")
+            for period in evolution.get("periodes") or []:
+                if isinstance(period, dict):
+                    periods.add((day, str(period.get("nom") or ""), tipus))
+    if not periods:
+        periods.update(fallback)
+    return (meteor, tuple(sorted(periods)))
+
+
 async def _async_fetch_public_alerts(
     hass: HomeAssistant, *, force: bool = False
 ) -> dict | None:
@@ -1876,6 +1908,7 @@ async def _async_fetch_public_alerts(
 
         session = async_get_clientsession(hass)
         alerts: list[dict] = []
+        seen_alerts: set[tuple] = set()
         failed = False
         any_success = False
         any_200 = False
@@ -1906,7 +1939,14 @@ async def _async_fetch_public_alerts(
                     payload = await response.json(content_type=None)
                     if not isinstance(payload, list):
                         raise TypeError("Public SMP payload is not a list")
-                    alerts.extend(payload)
+                    for item in payload:
+                        if not isinstance(item, dict):
+                            continue
+                        key = _public_alert_key(item)
+                        if key in seen_alerts:
+                            continue
+                        seen_alerts.add(key)
+                        alerts.append(item)
                     any_success = True
                     any_200 = True
                     last_200 = now_iso

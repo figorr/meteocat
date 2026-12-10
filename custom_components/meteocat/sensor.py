@@ -2026,6 +2026,56 @@ class MeteocatAlertStatusSensor(CoordinatorEntity[MeteocatAlertsCoordinator], Se
         )
 
 
+def _coerce_region_id(value: Any) -> int | None:
+    """Return a comarca id as an integer, or None when it is invalid."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _alert_affects_region(alert: dict, region_id: int) -> bool:
+    """Return whether any period of the alert affects the given comarca."""
+    for aviso in alert.get("avisos") or []:
+        if not isinstance(aviso, dict):
+            continue
+        for evolution in aviso.get("evolucions") or []:
+            if not isinstance(evolution, dict):
+                continue
+            for period in evolution.get("periodes") or []:
+                if not isinstance(period, dict):
+                    continue
+                for affectation in period.get("afectacions") or []:
+                    if (
+                        isinstance(affectation, dict)
+                        and _coerce_region_id(affectation.get("idComarca"))
+                        == region_id
+                    ):
+                        return True
+    return False
+
+
+def _count_region_alerts(alerts: list, region_id: Any) -> tuple[int, int]:
+    """Return (unique feed alerts, distinct meteor types) for a region."""
+    target = _coerce_region_id(region_id)
+    if target is None:
+        return 0, 0
+    entries = 0
+    meteors: set[str] = set()
+    for alert in alerts:
+        if not isinstance(alert, dict) or not _alert_affects_region(alert, target):
+            continue
+        entries += 1
+        meteor_raw = alert.get("meteor")
+        meteor = (
+            meteor_raw.get("nom") if isinstance(meteor_raw, dict) else meteor_raw
+        )
+        meteor = str(meteor or "").strip()
+        if meteor:
+            meteors.add(meteor.lower())
+    return entries, len(meteors)
+
+
 class MeteocatAlertPublicStatusSensor(
     CoordinatorEntity[MeteocatAlertsPublicCoordinator], SensorEntity
 ):
@@ -2039,6 +2089,8 @@ class MeteocatAlertPublicStatusSensor(
         self._town_name = entry_data["town_name"]
         self._town_id = entry_data["town_id"]
         self._station_id = entry_data["station_id"]
+        self._region_id = entry_data.get("region_id", "")
+        self._region_name = entry_data.get("region_name", "")
         self._attr_unique_id = (
             f"sensor.{DOMAIN}_{self._town_id}_public_alert_feed_status"
         )
@@ -2066,6 +2118,13 @@ class MeteocatAlertPublicStatusSensor(
         """Return public feed diagnostics."""
         status = get_public_feed_status(self.hass)
         cache = self.hass.data.get(PUBLIC_SMP_CACHE_KEY, {})
+        feed_data = cache.get("data") if isinstance(cache, dict) else None
+        feed_alerts = (
+            feed_data.get("dades", []) if isinstance(feed_data, dict) else []
+        )
+        region_alerts, region_meteors = _count_region_alerts(
+            feed_alerts, self._region_id
+        )
         attributes = {
             "last_result": status.get("last_result"),
             "last_success": status.get("last_success"),
@@ -2075,6 +2134,10 @@ class MeteocatAlertPublicStatusSensor(
             "http_statuses": status.get("http_statuses", []),
             "consecutive_failures": status.get("consecutive_failures", 0),
             "alerts": status.get("alerts", 0),
+            "region_id": self._region_id,
+            "region_name": self._region_name,
+            "alerts_region": region_alerts,
+            "alerts_region_meteors": region_meteors,
         }
         updated = cache.get("updated") if isinstance(cache, dict) else None
         if updated:
