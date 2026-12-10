@@ -411,13 +411,13 @@
             "name": "Region ID"
           },
           "region_name": {
-            "name": "Region name"
+            "name": "Region"
           },
           "alerts_region": {
             "name": "Region alerts"
           },
           "alerts_region_meteors": {
-            "name": "Alert types in region"
+            "name": "Alert types (region)"
           },
           "cache_age_seconds": {
             "name": "Cache age (seconds)"

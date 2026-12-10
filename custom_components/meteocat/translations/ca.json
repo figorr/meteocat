@@ -408,16 +408,16 @@
             "name": "Alertes"
           },
           "region_id": {
-            "name": "ID de la comarca"
+            "name": "ID comarca"
           },
           "region_name": {
-            "name": "Nom de la comarca"
+            "name": "Comarca"
           },
           "alerts_region": {
-            "name": "Alertes de la comarca"
+            "name": "Alertes comarca"
           },
           "alerts_region_meteors": {
-            "name": "Tipus d'alerta a la comarca"
+            "name": "Tipus alerta (comarca)"
           },
           "cache_age_seconds": {
             "name": "Antiguitat de la memòria cau (s)"
