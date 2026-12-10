@@ -407,6 +407,18 @@
           "alerts": {
             "name": "Alertas"
           },
+          "region_id": {
+            "name": "ID de la comarca"
+          },
+          "region_name": {
+            "name": "Nombre de la comarca"
+          },
+          "alerts_region": {
+            "name": "Alertas de la comarca"
+          },
+          "alerts_region_meteors": {
+            "name": "Tipos de alerta en la comarca"
+          },
           "cache_age_seconds": {
             "name": "Antigüedad de la caché (s)"
           }
