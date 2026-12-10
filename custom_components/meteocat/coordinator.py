@@ -1883,6 +1883,36 @@ def _public_alert_key(alert: dict) -> tuple:
     return (meteor, tuple(sorted(periods)))
 
 
+def _alert_latest_emission(alert: dict) -> datetime | None:
+    """Return the newest emission timestamp of an alert, if known."""
+    emissions: list[datetime] = []
+    for aviso in alert.get("avisos") or []:
+        if not isinstance(aviso, dict):
+            continue
+        emitted = _parse_public_smp_timestamp(aviso.get("dataEmisio"))
+        if emitted is not None:
+            emissions.append(emitted)
+    return max(emissions) if emissions else None
+
+
+def _merge_public_alert(
+    alerts: list[dict], seen: dict[tuple, int], alert: dict
+) -> None:
+    """Add an alert, replacing a duplicate episode with a newer emission."""
+    key = _public_alert_key(alert)
+    index = seen.get(key)
+    if index is None:
+        seen[key] = len(alerts)
+        alerts.append(alert)
+        return
+    new_emission = _alert_latest_emission(alert)
+    current_emission = _alert_latest_emission(alerts[index])
+    if new_emission is not None and (
+        current_emission is None or new_emission > current_emission
+    ):
+        alerts[index] = alert
+
+
 async def _async_fetch_public_alerts(
     hass: HomeAssistant, *, force: bool = False
 ) -> dict | None:
@@ -1908,7 +1938,7 @@ async def _async_fetch_public_alerts(
 
         session = async_get_clientsession(hass)
         alerts: list[dict] = []
-        seen_alerts: set[tuple] = set()
+        seen_alerts: dict[tuple, int] = {}
         failed = False
         any_success = False
         any_200 = False
@@ -1940,13 +1970,8 @@ async def _async_fetch_public_alerts(
                     if not isinstance(payload, list):
                         raise TypeError("Public SMP payload is not a list")
                     for item in payload:
-                        if not isinstance(item, dict):
-                            continue
-                        key = _public_alert_key(item)
-                        if key in seen_alerts:
-                            continue
-                        seen_alerts.add(key)
-                        alerts.append(item)
+                        if isinstance(item, dict):
+                            _merge_public_alert(alerts, seen_alerts, item)
                     any_success = True
                     any_200 = True
                     last_200 = now_iso

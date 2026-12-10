@@ -1,6 +1,9 @@
 """Tests for public alert feed deduplication and per-region counts."""
 
-from custom_components.meteocat.coordinator import _public_alert_key
+from custom_components.meteocat.coordinator import (
+    _merge_public_alert,
+    _public_alert_key,
+)
 from custom_components.meteocat.sensor import _count_region_alerts
 
 
@@ -10,6 +13,7 @@ def make_alert(
     day: str = "2026-12-11",
     period: str = "06-12",
     tipus: str = "Avis",
+    emission: str = "2026-12-10T08:00Z",
 ) -> dict:
     return {
         "meteor": {"nom": meteor},
@@ -19,6 +23,7 @@ def make_alert(
                 "tipus": tipus,
                 "dataInici": f"{day}T06:00Z",
                 "dataFi": f"{day}T23:59Z",
+                "dataEmisio": emission,
                 "evolucions": [
                     {
                         "dia": f"{day}T00:00Z",
@@ -79,3 +84,38 @@ def test_region_handles_string_meteor():
     alert = make_alert()
     alert["meteor"] = "Vent"
     assert _count_region_alerts([alert], 11) == (1, 1)
+
+
+def test_merge_keeps_the_newest_emission():
+    older = make_alert(emission="2026-12-09T08:00Z")
+    newer = make_alert(emission="2026-12-10T08:00Z")
+    alerts: list[dict] = []
+    seen: dict[tuple, int] = {}
+
+    _merge_public_alert(alerts, seen, older)
+    _merge_public_alert(alerts, seen, newer)
+    assert alerts == [newer]
+
+    _merge_public_alert(alerts, seen, older)
+    assert alerts == [newer]
+
+
+def test_merge_keeps_existing_when_new_emission_is_missing():
+    existing = make_alert()
+    without_emission = make_alert()
+    del without_emission["avisos"][0]["dataEmisio"]
+    alerts: list[dict] = []
+    seen: dict[tuple, int] = {}
+
+    _merge_public_alert(alerts, seen, existing)
+    _merge_public_alert(alerts, seen, without_emission)
+    assert alerts == [existing]
+
+
+def test_merge_keeps_distinct_episodes():
+    alerts: list[dict] = []
+    seen: dict[tuple, int] = {}
+
+    _merge_public_alert(alerts, seen, make_alert(period="06-12"))
+    _merge_public_alert(alerts, seen, make_alert(period="12-18"))
+    assert len(alerts) == 2
