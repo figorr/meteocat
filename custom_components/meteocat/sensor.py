@@ -2136,8 +2136,8 @@ class MeteocatAlertPublicStatusSensor(
             "alerts": status.get("alerts", 0),
             "alerts_region": region_alerts,
             "alerts_region_meteors": region_meteors,
-            "region_id": self._region_id,
             "region_name": self._region_name,
+            "region_id": self._region_id,
         }
         updated = cache.get("updated") if isinstance(cache, dict) else None
         if updated:
