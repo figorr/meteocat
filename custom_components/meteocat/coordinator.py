@@ -1329,9 +1329,18 @@ class MeteocatEntityCoordinator(DataUpdateCoordinator):
         self._force_daily = False
         return {"hourly": hourly_cache, "daily": daily_cache}
 
-def get_condition_from_code(code: int) -> str:
-    """Devuelve la condición meteorológica basada en el código."""
-    return next((key for key, codes in CONDITION_MAPPING.items() if code in codes), "unknown")
+def get_condition_from_code(code: Any) -> str:
+    """Devuelve la condición meteorológica basada en el código estatCel."""
+    if code is None or isinstance(code, bool):
+        return "unknown"
+    try:
+        code_int = int(code)
+    except (TypeError, ValueError):
+        return "unknown"
+    return next(
+        (key for key, codes in CONDITION_MAPPING.items() if code_int in codes),
+        "unknown",
+    )
 
 class HourlyForecastCoordinator(DataUpdateCoordinator):
     """Coordinator para manejar las predicciones horarias desde archivos locales."""
@@ -1594,7 +1603,7 @@ class DailyForecastCoordinator(DataUpdateCoordinator):
         """Convierte un día de predicción en un diccionario con los datos necesarios."""
         variables = dia.get("variables", {})
         condition_code = variables.get("estatCel", {}).get("valor", -1)
-        condition = get_condition_from_code(int(condition_code))
+        condition = get_condition_from_code(condition_code)
 
         # Usar la fecha original del pronóstico
         forecast_date = datetime.fromisoformat(dia["data"].rstrip("Z"))

@@ -145,14 +145,13 @@ WIND_GUST_CODE = 50
 # Mapeo de códigos 'estatCel' a condiciones de Home Assistant
 CONDITION_MAPPING = {
     "sunny": [1],
-    # "clear-night": [1],
     "partlycloudy": [2, 3],
-    "cloudy": [4, 20, 21, 22],
-    "rainy": [5, 6, 23],
-    "pouring": [7, 8, 25],
+    "cloudy": [4, 20, 21],
+    "rainy": [5, 6, 23, 31, 32],
+    "pouring": [7],
     "lightning-rainy": [8, 24],
-    "hail": [9],
-    "snowy": [10, 26, 27, 28],
-    "fog": [11, 12],
-    "snow-rainy": [27, 29, 30],
+    "hail": [9, 25],
+    "snowy": [10, 13, 26, 27, 28],
+    "fog": [11, 12, 22],
+    "snowy-rainy": [29, 30],
 }
