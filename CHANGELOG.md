@@ -1,3 +1,21 @@
+# [4.8.0](https://github.com/figorr/meteocat/compare/v4.7.0...v4.8.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* group the public feed alert attributes ([cae703f](https://github.com/figorr/meteocat/commit/cae703fa522039215c83565419470d47ad72622d))
+* keep the newest emission when deduplicating the public feed ([5a27967](https://github.com/figorr/meteocat/commit/5a27967abf93c4fc607df0d8819be5ac22b6a56b))
+* make estatCel condition mapping unique and valid for Home Assistant ([2eb7335](https://github.com/figorr/meteocat/commit/2eb73358d8b1b5db15014669bca540cd064f3d47))
+* shorten the public feed region labels ([20e37bb](https://github.com/figorr/meteocat/commit/20e37bbc30b0d1e335ea4ff7ac605750d65951d9))
+* translate the public feed region attributes ([7ccc5f2](https://github.com/figorr/meteocat/commit/7ccc5f2b84589114ca3a95b107767407c56f3c8d))
+* update weather entity when condition and sensor coordinators refresh ([0b488bf](https://github.com/figorr/meteocat/commit/0b488bfcd62a956420833e68473ccb53231612a5))
+* use Comarca ID for the region label ([745ec67](https://github.com/figorr/meteocat/commit/745ec674b80a85e8955542a36516819f87bf4de3))
+
+
+### Features
+
+* add per-region counts to the public alert feed ([821f33c](https://github.com/figorr/meteocat/commit/821f33ce1c3a2706e6fad29f8795b7e3905e18b6))
+
 # [4.7.0](https://github.com/figorr/meteocat/compare/v4.6.0...v4.7.0) (2026-12-04)
 
 
